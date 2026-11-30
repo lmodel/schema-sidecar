@@ -4,11 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-11-30
+
 ### Changed
 
 - **Dependabot opens one weekly pull request for every action bump, and `scripts/copy-template-pins.py` copies the new pins into both workflow templates.** The CodeQL actions now move together.
-
-## [0.7.1] - 2026-11-30
 
 ### Security
 
