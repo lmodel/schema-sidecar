@@ -4,15 +4,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-### Fixed
-
-- **The shell lint runs the runner image's shellcheck instead of downloading one.**
-
-## [0.7.1] - 2026-11-30
+## [0.7.1] - 2026-12-01
 
 ### Changed
 
 - **Dependabot opens one weekly pull request for every action bump, and `scripts/copy-template-pins.py` copies the new pins into both workflow templates.** The CodeQL actions now move together.
+
+### Fixed
+
+- **The shell lint runs the runner image's shellcheck instead of downloading one.**
 
 ### Security
 
