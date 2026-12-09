@@ -98,7 +98,7 @@ jobs:
     # librarian workflow's install step. A fork that develops the skills
     # changes the name in both places.
     if: github.repository != 'noelmcloughlin/knowledge-trust-ladder'
-    runs-on: ${{ vars.KNOWLEDGE_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (startsWith(vars.KNOWLEDGE_RUNNER, '{') || startsWith(vars.KNOWLEDGE_RUNNER, '[')) && fromJSON(vars.KNOWLEDGE_RUNNER) || vars.KNOWLEDGE_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     # For the index credential alone; see the header.
     environment:
@@ -125,6 +125,17 @@ jobs:
         with:
           persist-credentials: false
 
+      # The package index the repository variable KNOWLEDGE_UV_INDEX names, for
+      # a runner that reaches no PyPI. A sync keeps a variable, and writes over
+      # an edit of this file. Unset, uv reads the index the runner's own
+      # environment names.
+      - name: Read the package index the repository names
+        if: vars.KNOWLEDGE_UV_INDEX != ''
+        env:
+          INDEX: ${{ vars.KNOWLEDGE_UV_INDEX }}
+        run: |
+          case "$INDEX" in *[[:space:]]*) echo "::error::KNOWLEDGE_UV_INDEX holds a space or a line break, and a package index is one address."; exit 1 ;; esac
+          echo "UV_DEFAULT_INDEX=$INDEX" >> "$GITHUB_ENV"
       # A runner that holds uv keeps its own; setup-uv fetches one from github.com.
       - name: Find uv on the runner
         id: uv
@@ -152,7 +163,7 @@ jobs:
     name: Sync the copies and the pin (read-only)
     needs: earlier
     if: needs.earlier.outputs.tag != ''
-    runs-on: ${{ vars.KNOWLEDGE_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (startsWith(vars.KNOWLEDGE_RUNNER, '{') || startsWith(vars.KNOWLEDGE_RUNNER, '[')) && fromJSON(vars.KNOWLEDGE_RUNNER) || vars.KNOWLEDGE_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     # For the index credential alone; see the header.
     environment:
@@ -173,6 +184,17 @@ jobs:
         with:
           persist-credentials: false # keep GITHUB_TOKEN off disk while the release is read
 
+      # The package index the repository variable KNOWLEDGE_UV_INDEX names, for
+      # a runner that reaches no PyPI. A sync keeps a variable, and writes over
+      # an edit of this file. Unset, uv reads the index the runner's own
+      # environment names.
+      - name: Read the package index the repository names
+        if: vars.KNOWLEDGE_UV_INDEX != ''
+        env:
+          INDEX: ${{ vars.KNOWLEDGE_UV_INDEX }}
+        run: |
+          case "$INDEX" in *[[:space:]]*) echo "::error::KNOWLEDGE_UV_INDEX holds a space or a line break, and a package index is one address."; exit 1 ;; esac
+          echo "UV_DEFAULT_INDEX=$INDEX" >> "$GITHUB_ENV"
       # A runner that holds uv keeps its own; setup-uv fetches one from github.com.
       - name: Find uv on the runner
         id: uv
@@ -209,7 +231,7 @@ jobs:
     name: Open or refresh the review pull request (privileged)
     needs: [earlier, sync]
     if: needs.sync.outputs.changed == 'true'
-    runs-on: ${{ vars.KNOWLEDGE_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (startsWith(vars.KNOWLEDGE_RUNNER, '{') || startsWith(vars.KNOWLEDGE_RUNNER, '[')) && fromJSON(vars.KNOWLEDGE_RUNNER) || vars.KNOWLEDGE_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     # One publish at a time. No job waits for a person, so a run holds the
     # turn only while it pushes.
@@ -241,6 +263,17 @@ jobs:
           name: knowledge-sync-patch
           path: ${{ runner.temp }}
 
+      # The package index the repository variable KNOWLEDGE_UV_INDEX names, for
+      # a runner that reaches no PyPI. A sync keeps a variable, and writes over
+      # an edit of this file. Unset, uv reads the index the runner's own
+      # environment names.
+      - name: Read the package index the repository names
+        if: vars.KNOWLEDGE_UV_INDEX != ''
+        env:
+          INDEX: ${{ vars.KNOWLEDGE_UV_INDEX }}
+        run: |
+          case "$INDEX" in *[[:space:]]*) echo "::error::KNOWLEDGE_UV_INDEX holds a space or a line break, and a package index is one address."; exit 1 ;; esac
+          echo "UV_DEFAULT_INDEX=$INDEX" >> "$GITHUB_ENV"
       # A runner that holds uv keeps its own; setup-uv fetches one from github.com.
       - name: Find uv on the runner
         id: uv

@@ -55,7 +55,7 @@ concurrency:
 jobs:
   validate:
     name: Validate the LOKF bundle
-    runs-on: ${{ vars.KNOWLEDGE_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (startsWith(vars.KNOWLEDGE_RUNNER, '{') || startsWith(vars.KNOWLEDGE_RUNNER, '[')) && fromJSON(vars.KNOWLEDGE_RUNNER) || vars.KNOWLEDGE_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -77,6 +77,17 @@ jobs:
 
       # No uv cache, as in the release's `pack` job, so this gate runs the
       # files .lokf/uv.lock names and not what another job left in a cache.
+      # The package index the repository variable KNOWLEDGE_UV_INDEX names, for
+      # a runner that reaches no PyPI. A sync keeps a variable, and writes over
+      # an edit of this file. Unset, uv reads the index the runner's own
+      # environment names.
+      - name: Read the package index the repository names
+        if: vars.KNOWLEDGE_UV_INDEX != ''
+        env:
+          INDEX: ${{ vars.KNOWLEDGE_UV_INDEX }}
+        run: |
+          case "$INDEX" in *[[:space:]]*) echo "::error::KNOWLEDGE_UV_INDEX holds a space or a line break, and a package index is one address."; exit 1 ;; esac
+          echo "UV_DEFAULT_INDEX=$INDEX" >> "$GITHUB_ENV"
       # A runner that holds uv keeps its own; setup-uv fetches one from github.com.
       - name: Find uv on the runner
         id: uv
@@ -196,7 +207,7 @@ jobs:
     #     compared by fixed string only;
     #   - token scope is read-only and no credential is persisted.
     if: github.event_name == 'pull_request'
-    runs-on: ${{ vars.KNOWLEDGE_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (startsWith(vars.KNOWLEDGE_RUNNER, '{') || startsWith(vars.KNOWLEDGE_RUNNER, '[')) && fromJSON(vars.KNOWLEDGE_RUNNER) || vars.KNOWLEDGE_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -672,7 +683,7 @@ jobs:
     # reviewers silently disables the whole gate.
     needs: provenance
     if: needs.provenance.outputs.verdict == 'unbacked'
-    runs-on: ${{ vars.KNOWLEDGE_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (startsWith(vars.KNOWLEDGE_RUNNER, '{') || startsWith(vars.KNOWLEDGE_RUNNER, '[')) && fromJSON(vars.KNOWLEDGE_RUNNER) || vars.KNOWLEDGE_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions: {}
     environment: ${{ vars.KNOWLEDGE_CURATION_ENVIRONMENT }}
