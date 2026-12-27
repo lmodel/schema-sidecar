@@ -76,6 +76,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 from pathlib import Path
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
@@ -112,7 +113,7 @@ PROJECT_SHAPE = ("pyproject.toml", "justfile", "Makefile", "src")
 # The preflight applies the same rule and the same list.
 SCHEMA_SIGNS = ("linkml:types", "https://w3id.org/linkml/")
 SCHEMA_KEYS = re.compile(r"^(classes|slots|enums|types|subsets|imports):", re.M)
-PRUNED = (".git", ".github", ".venv", "node_modules", "tmp", "site", "project", "docs", "tests", "test", "fixtures", "templates", ".lokf", SIDECAR)
+PRUNED = (".git", ".github", ".venv", "node_modules", "tmp", "site", "project", "docs", "tests", "test", "fixtures", "templates", "vendor", ".lokf", SIDECAR)
 TOKENS = (
     "PROJ_NAME",
     "PROJ_SLUG",
@@ -153,7 +154,7 @@ ROOT_SWITCHES = ("GH_ACTION_PYPI", "GH_ACTION_DOCS_PREVIEW")
 ANSWER_FACTS = ("LICENSE_FILE",) + ROOT_SWITCHES
 NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9 _\-]*[A-Za-z0-9]$")
 SLUG_RE = re.compile(r"^[a-z][a-z0-9_]+$")
-CODE_HOSTS = ("github.com", "gitlab.com", "bitbucket.org", "codeberg.org", "sourceforge.net", "github.io/")
+CODE_HOSTS = ("github.com", "gitlab.com", "bitbucket.org", "codeberg.org", "sourceforge.net", "github.io", "gitlab.io", "codeberg.page")
 # The generators' settings. The template renders them as config.yaml at the
 # project's root and names that file in config.public.mk, which every recipe
 # reads; nothing else names it. The sidecar keeps them as generators.yaml, so
@@ -216,11 +217,48 @@ def write(path, text, dry, mode=None):
     if dry:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
+    # A host file that ends its lines with CRLF keeps them; every other file is written with LF.
     # open() rather than Path.write_text, whose newline argument needs Python 3.10.
-    with path.open("w", encoding="utf-8", newline="\n") as handle:
+    with path.open("w", encoding="utf-8", newline=line_ending(path)) as handle:
         handle.write(text)
     if mode is not None:
         path.chmod(mode)
+
+
+def line_ending(path):
+    """CRLF when the file already there uses it, else LF."""
+    try:
+        head = Path(path).read_bytes()[:8192]
+    except OSError:
+        return "\n"
+    return "\r\n" if b"\r\n" in head else "\n"
+
+
+def restore(path, text, dry, mode=None):
+    """--repair writes a missing file; one that is there is left alone, the same or the person's to move aside."""
+    path = Path(path)
+    if path.is_file():
+        kept(path, read(path) == text)
+        return
+    write(path, text, dry, mode)
+
+
+def kept(path, same):
+    if same:
+        say("scaffold", f"{shown(path)} is as this skill writes it; nothing to do")
+        return
+    raise Refused(3, f"{shown(path)} differs from what this skill writes, and --repair restores only a missing file, so an edit is never overwritten; move it aside first")
+
+
+def on_code_host(url):
+    """Whether the URL's host is a code host or its pages, by name: acme.github.io is one, github.example.org is not."""
+    host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    return any(host == h or host.endswith("." + h) for h in CODE_HOSTS)
+
+
+def quiet_git():
+    """The environment for git and copier with credential prompts off: the run has no terminal to answer one."""
+    return {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
 
 
 def render(text, facts):
@@ -326,12 +364,21 @@ def validate(facts, adopted=False):
         problems.append(f"LICENSE_ID {facts['LICENSE_ID']!r} is not one of {', '.join(LICENSES)}")
     if facts["EMAIL"] and "@" not in facts["EMAIL"]:
         problems.append("EMAIL has no @")
+    # The template writes these three into pyproject.toml and the schema as they are.
+    for token in ("PROJ_DESC", "FULL_NAME", "EMAIL"):
+        if re.search(r'["\\\x00-\x1f\x7f]', facts.get(token, "")):
+            problems.append(f"{token} holds a quote, a backslash or a control character, which the template would write as it is")
+    if re.search(r"\s", facts["EMAIL"]):
+        problems.append("EMAIL holds whitespace")
+    for token in ("REPO_URL", "DOCS_URL"):
+        if facts.get(token) and not re.match(r"^https?://", facts[token]):
+            problems.append(f"{token} must start with http:// or https://")
     # An adopted schema's id is the host's choice, made before this skill came; only an id chosen here is held to the namespace rules.
     value = facts.get("SCHEMA_ID", "")
     if value:
         if not re.match(r"^https?://", value):
             problems.append("SCHEMA_ID must be an http(s) IRI")
-        if any(h in value for h in CODE_HOSTS) and not adopted:
+        if on_code_host(value) and not adopted:
             problems.append(f"SCHEMA_ID {value!r} names a code host; use a namespace the project controls (w3id.org, purl.org, its own domain)")
     if facts.get("SCHEMA_ID", "").endswith("/") and not adopted:
         problems.append("SCHEMA_ID must not end with /; the schema's prefix adds it")
@@ -455,11 +502,14 @@ def record_source(stage, record, ref):
 
 def check_pin(src, ref, sha, skip):
     url = template_url(src)
-    if skip or not re.match(r"^(https?|git|ssh)://|^git@", url):
-        say("scaffold", f"pin check skipped for {src} ({'asked' if skip else 'a local path'})")
+    if skip:
+        say("scaffold", f"pin check skipped for {src} (asked)")
+        return
+    if not re.match(r"^(https?|git|ssh)://|^git@", url):
+        check_local_pin(url, ref, sha)
         return
     try:
-        out = subprocess.run(["git", "ls-remote", "--tags", url, f"refs/tags/{ref}^{{}}", f"refs/tags/{ref}"], capture_output=True, text=True, timeout=60)
+        out = subprocess.run(["git", "ls-remote", "--tags", url, f"refs/tags/{ref}^{{}}", f"refs/tags/{ref}"], capture_output=True, text=True, timeout=60, env=quiet_git())
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Refused(2, f"git ls-remote {url} failed: {exc}")
     if out.returncode != 0:
@@ -473,6 +523,21 @@ def check_pin(src, ref, sha, skip):
     if commit != sha:
         raise Refused(2, f"the tag {ref} on {url} names {commit or 'nothing'}, not the pinned {sha}; the pin moved, or the tag did - read the template before trusting it")
     say("scaffold", f"pin verified: {ref} is {sha[:12]} on {url}")
+
+
+def check_local_pin(path, ref, sha):
+    """A template on disk: a clone must hold the tag on the pinned commit; a plain folder has nothing that says what it is."""
+    if not Path(path, ".git").exists():
+        say("scaffold", f"pin unverified: {path} is not a git clone, so nothing says it is {ref}")
+        return
+    try:
+        out = subprocess.run(["git", "-C", path, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], capture_output=True, text=True)
+    except OSError as exc:
+        raise Refused(2, f"git could not be run: {exc}")
+    commit = out.stdout.strip() if out.returncode == 0 else ""
+    if commit != sha:
+        raise Refused(2, f"the tag {ref} in {path} names {commit or 'nothing'}, not the pinned {sha}; fetch the clone's tags, or read the template before trusting it")
+    say("scaffold", f"pin verified: {ref} is {sha[:12]} in {path}")
 
 
 # ---- what the host already holds -------------------------------------------
@@ -534,14 +599,14 @@ def schema_files(host):
     if listed is None:
         listed = []
         for base, dirs, files in os.walk(host):
-            dirs[:] = [d for d in dirs if d not in PRUNED]
+            dirs[:] = [d for d in dirs if d not in PRUNED and not d.startswith(STAGING_PREFIX)]
             for name in files:
                 if name.endswith((".yaml", ".yml")):
                     listed.append(os.path.relpath(os.path.join(base, name), host))
     found = []
     for rel in listed:
         rel = rel.replace("\\", "/")
-        if not rel or any(part in PRUNED for part in rel.split("/")[:-1]):
+        if not rel or any(part in PRUNED or part.startswith(STAGING_PREFIX) for part in rel.split("/")[:-1]):
             continue
         if is_schema(host / rel):
             found.append(rel)
@@ -575,6 +640,15 @@ def adoption(host, given):
             f"--adopt {given} is inside .lokf/, a KTL knowledge bundle's folder, which KTL maintains; "
             "a LinkML project keeps its own schema outside it",
         )
+    if len(rel.parts) == 1:
+        raise Refused(
+            2,
+            f"--adopt {given} sits at the host's root: the template lints every YAML file in the schema's folder, so LINKML_SCHEMA_SOURCE_DIR would name the whole repository; "
+            "move the schema into a folder of its own (schema/) first",
+        )
+    folder = rel.parent.as_posix()
+    if re.search(r"[\s\"'`$\\#;&|<>(){}\[\]*?!~]", folder):
+        raise Refused(2, f"--adopt {given}: the folder {folder!r} holds a character the template's recipes cannot take unquoted; rename it, or move the schema")
     if file.suffix != ".yaml":
         raise Refused(2, f"--adopt {given}: the template names the schema <slug>.yaml, so a {file.suffix or 'bare'} file must be renamed first")
     if not is_schema(file):
@@ -644,10 +718,11 @@ def outside_readme(text, facts, adopted):
     text = re.sub(r"^\|-- src/(\S+)/schema/\S+\.yaml\s+# the schema: the one file to edit$", tree_line, text, count=1, flags=re.M)
     if not adopted:
         return text
+    # An adopted schema gets no doorway, aside or llms.txt section, so the README drops the doorway section and its removal notes say what was added.
+    text = re.sub(r"^## The doorway\n.*?(?=^## )", "", text, count=1, flags=re.M | re.S)
     section = render(read(TEMPLATES / "linkml" / "README-adopted.md"), facts).rstrip("\n") + "\n\n"
-    if "## Remove it" in text:
-        return text.replace("## Remove it", section + "## Remove it", 1)
-    return text.rstrip("\n") + "\n\n" + section
+    text, done = re.subn(r"^## Remove it\n.*?(?=^## )", lambda m: section, text, count=1, flags=re.M | re.S)
+    return text if done else text.rstrip("\n") + "\n\n" + section
 
 
 def preseed(host, stage, facts, dry, adopt):
@@ -734,7 +809,10 @@ def run_copier(host, stage, facts, src, ref, dry, carried=None):
         answers_path = handle.name
     try:
         cmd[cmd.index("ANSWERS")] = answers_path
-        done = subprocess.run(cmd, cwd=str(host), stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        try:
+            done = subprocess.run(cmd, cwd=str(host), stdin=subprocess.DEVNULL, capture_output=True, text=True, env=quiet_git())
+        except OSError as exc:
+            raise Refused(2, f"copier could not be run ({cmd[0]}: {exc.strerror or exc}); install uv, or point LINKML_COPIER at a copier that runs")
     finally:
         os.unlink(answers_path)
     if done.returncode != 0:
@@ -1187,6 +1265,7 @@ def adoption_handoff(host, facts):
     """What an adopted schema's sidecar still needs from a person."""
     say("handoff", f"no example data was laid down: add one valid example per class under {SIDECAR}/tests/data/valid/ (and counter-examples under invalid/)")
     say("handoff", f"Step 5's workflow runs on {SIDECAR}/** only; add \"{facts['SCHEMA_DIR']}/**\" to both paths lists of .github/workflows/linkml-sidecar.yaml so a schema edit runs the gate")
+    say("handoff", f"just lint lints every YAML file in {facts['SCHEMA_DIR']}/, so a data file or a vendored schema there fails it; keep the folder to the schema's own modules")
 
 
 # ---- repair ----------------------------------------------------------------
@@ -1211,21 +1290,26 @@ def repair(host, facts, target, dry):
             text = render(read(TEMPLATES / template), facts)
             if adopted and dest == "README.md":
                 text = outside_readme(text, facts, adopted)
-            write(host / SIDECAR / dest, text, dry, 0o755 if dest.endswith(".sh") else None)
+            restore(host / SIDECAR / dest, text, dry, 0o755 if dest.endswith(".sh") else None)
             return
     if adopted and rel == f"src/{slug}/schema/README.md":
-        write(host / SIDECAR / rel, render(read(TEMPLATES / "linkml" / "schema-folder-README.md"), facts), dry)
+        restore(host / SIDECAR / rel, render(read(TEMPLATES / "linkml" / "schema-folder-README.md"), facts), dry)
         return
     for path in dummy_files():
         rel_t = path.relative_to(TEMPLATES / "linkml" / "schema" / "plain")
-        dest = f"src/{slug}/schema/{slug}.yaml" if rel_t.name == "schema.yaml" else str(rel_t)
+        dest = f"src/{slug}/schema/{slug}.yaml" if rel_t.name == "schema.yaml" else rel_t.as_posix()
         if dest == rel and not (adopted and dest != "tests/test_data.py"):
-            write(host / SIDECAR / dest, render(read(path), facts), dry)
+            restore(host / SIDECAR / dest, render(read(path), facts), dry)
             return
     if rel == "LICENSE":
-        preseed_license_only(host, facts, dry)
+        target_path = host / SIDECAR / "LICENSE"
+        if target_path.is_file():
+            source = host_license(host)
+            kept(target_path, read(target_path) == (read(source) if source else render(read(TEMPLATES / "linkml" / "LICENSE.missing"), facts)))
+        else:
+            preseed_license_only(host, facts, dry)
         return
-    raise Refused(2, f"{target} is not a file this skill owns (the preflight, README.md, docs/index.md, docs/about.md, LICENSE, the dummy schema and its tests, project.justfile's doorway and merged recipes, or {GENERATORS}, which moves {TEMPLATE_GENERATORS}); a template-owned file comes back with `just --justfile .linkml/justfile update`")
+    raise Refused(2, f"{target} is not a file this skill owns (the preflight, README.md, docs/index.md, docs/about.md, LICENSE, the dummy schema and its tests, project.justfile's doorway and merged recipes, or {GENERATORS}, which moves {TEMPLATE_GENERATORS}); a template-owned file comes back from git history (git restore)")
 
 
 def preseed_license_only(host, facts, dry):
@@ -1254,7 +1338,7 @@ def main(argv=None):
     parser.add_argument("--dry-run", action="store_true", help="print every action; write nothing")
     parser.add_argument("--gitignored", action="store_true", help="the host keeps .linkml/ out of git: add it and the doorway to .gitignore")
     parser.add_argument("--pointers-only", action="store_true", help="re-add the root pointers to a finished sidecar")
-    parser.add_argument("--repair", metavar="PATH", help="rewrite one skill-owned file of a finished sidecar; generators.yaml moves a finished project's config.yaml there")
+    parser.add_argument("--repair", metavar="PATH", help="restore one missing skill-owned file of a finished sidecar; generators.yaml moves a finished project's config.yaml there")
     schema = parser.add_mutually_exclusive_group()
     schema.add_argument("--adopt", metavar="SCHEMA", help="give the schema file the host already holds the toolchain, instead of laying the dummy")
     schema.add_argument("--dummy", action="store_true", help="lay the dummy schema although the host holds a schema")
@@ -1263,6 +1347,9 @@ def main(argv=None):
     host = Path(args.host).resolve()
     if not host.is_dir():
         say("scaffold", f"no such directory: {args.host}")
+        return 2
+    if host == SKILL_DIR or SKILL_DIR in host.parents:
+        say("scaffold", f"failed (2): {host} is inside this skill's own folder; name the repository with --host")
         return 2
     # A source named by hand wins; otherwise the template this skill carries,
     # and failing that GitHub.
@@ -1282,7 +1369,7 @@ def main(argv=None):
         if args.pointers_only or args.repair:
             if not (host / SIDECAR / ".copier-answers.yml").is_file():
                 if linkml_project(host):
-                    raise Refused(3, f"{host} is a schema project at its root, not a sidecar; its files come back with `just update` or from its history")
+                    raise Refused(3, f"{host} is a schema project at its root, not a sidecar; its files come back from its history")
                 raise Refused(3, f"no finished sidecar under {host} to work on")
             facts = facts_from_sidecar(host, ref)
             validate_light(facts)
@@ -1299,6 +1386,8 @@ def main(argv=None):
                 pointers(host, facts, args.gitignored, dry, adopted=is_adopted(facts))
             return 0
         refuse_existing(host)
+        for leftover in sorted(host.glob(STAGING_PREFIX + "*")):
+            say("handoff", f"{leftover.name}/ is a staging directory an interrupted run left behind; it is skipped here, and removing it is yours")
         blockers = not_empty(host)
         top = git_top(host)
         below = top is not None and top != host.resolve()
@@ -1376,6 +1465,9 @@ def main(argv=None):
     except Refused as exc:
         say("scaffold", f"{'refused' if exc.code == 3 else 'failed'} ({exc.code}): {exc}")
         return exc.code
+    except OSError as exc:
+        say("scaffold", f"failed (5): {exc}; what was already written stays")
+        return 5
     finally:
         # Whatever stopped the run, only the staging directory goes; .linkml/ is
         # never removed here, whoever made it.

@@ -13,7 +13,7 @@ import re
 
 import pytest
 
-from conftest import FACTS, SCAFFOLD, TEMPLATES, Git, add_lokf, bash, have, make_host, matches, pin, read, run, scaffold, template_src, tokens_left, tree, write
+from conftest import FACTS, SCAFFOLD, SIDECAR as SKILL, TEMPLATES, Git, add_lokf, bash, have, load_scaffold_module, make_host, matches, pin, read, run, scaffold, template_src, tokens_left, tree, write
 
 MARKER = "linkml-sidecar: the linkml_schema doorway"
 OURS = "_commit: v0.5.0\n_src_path: gh:linkml/linkml-project-copier\n"
@@ -213,6 +213,10 @@ def test_an_adopted_schema_stays_where_it_is_and_the_sidecar_points_at_it(tmp_pa
     assert not (side / "tests" / "data" / "valid" / "Person-001.yaml").exists() and "import demo.datamodel.demo" in read(side / "tests" / "test_data.py")
     readme = read(side / "README.md")
     assert "## Where the schema is" in readme and "`schema/demo.yaml`" in readme and "src/demo/schema/README.md" in readme and "the one file to edit" not in readme
+    assert "## The doorway" not in readme and "linkml_schema" not in readme.split("## Remove it")[0], readme
+    assert readme.index("## Where the schema is") < readme.index("## Remove it") < readme.index("## Learn more")
+    assert "The schema stays where it is" in readme and "drop the sidecar aside" not in readme
+    assert matches(result.out, r"^handoff: just lint lints every YAML file in schema/"), result.out
     assert MARKER not in read(side / "project.justfile") and not (host / "linkml_schema").exists() and not (host / "llms.txt").exists()
     assert {p: read(p) for p in before} == before
     assert matches(result.out, r"^handoff: SCHEMA_ID=https://w3id\.org/acme/demo$") and matches(result.out, r"^handoff: adopted schema/demo\.yaml: config\.public\.mk names its folder \(LINKML_SCHEMA_SOURCE_DIR=\.\./schema\)")
@@ -225,15 +229,6 @@ def test_an_adopted_schema_stays_where_it_is_and_the_sidecar_points_at_it(tmp_pa
     assert repaired and "schema/demo.yaml" in read(side / "src" / "demo" / "schema" / "README.md"), repaired.out
 
 
-def test_a_schema_at_the_root_is_adopted_from_one_level_up(tmp_path):
-    host = make_host(tmp_path)
-    write(host / "demo.yaml", SCHEMA)
-    result = scaffold(host, "--adopt", "demo.yaml", facts={k: v for k, v in FACTS.items() if k != "PROJ_SLUG"})
-    assert result, result.out
-    assert 'LINKML_SCHEMA_SOURCE_DIR=".."' in read(host / ".linkml" / "config.public.mk")
-    assert "`./demo.yaml`" in read(host / ".linkml" / "src" / "demo" / "schema" / "README.md")
-
-
 @pytest.mark.parametrize(
     ("path", "content", "args", "facts", "needle"),
     [
@@ -242,6 +237,9 @@ def test_a_schema_at_the_root_is_adopted_from_one_level_up(tmp_path):
         ("schema/demo.yaml", SCHEMA, (), {"PROJ_SLUG": "other"}, "PROJ_SLUG='other', but the adopted schema file is demo.yaml"),
         ("schema/demo.yaml", "name: demo\nclasses: {}\n", (), {}, "does not read as a LinkML schema"),
         (".linkml/demo.yaml", SCHEMA, (), {}, "is inside .linkml/"),
+        ("demo.yaml", SCHEMA, (), {}, "folder of its own"),
+        ("my schema/demo.yaml", SCHEMA, (), {}, "cannot take unquoted"),
+        ("sch$ma/demo.yaml", SCHEMA, (), {}, "cannot take unquoted"),
     ],
 )
 def test_adoption_checks_the_file_before_anything_is_written(tmp_path, path, content, args, facts, needle):
@@ -297,12 +295,93 @@ def test_repair_relays_one_owned_file_from_the_sidecars_own_facts(tmp_path):
     assert scaffold(host)
     readme = host / ".linkml" / "README.md"
     original = read(readme)
-    write(readme, "broken\n")
+    same = bash(SCAFFOLD, "--host", str(host), "--repair", ".linkml/README.md", env={"LINKML_TEMPLATE_SKIP_PIN_CHECK": "1"})
+    assert same and "nothing to do" in same.out and read(readme) == original, same.out
+    readme.unlink()
     result = bash(SCAFFOLD, "--host", str(host), "--repair", ".linkml/README.md", env={"LINKML_TEMPLATE_SKIP_PIN_CHECK": "1"})
     assert result, result.out
     assert read(readme) == original
+    # An edited file is the person's: --repair refuses to write over it.
+    write(readme, "edited\n")
+    kept = bash(SCAFFOLD, "--host", str(host), "--repair", ".linkml/README.md", env={"LINKML_TEMPLATE_SKIP_PIN_CHECK": "1"})
+    assert kept.rc == 3 and "move it aside first" in kept.out and read(readme) == "edited\n", kept.out
+    data = host / ".linkml" / "tests" / "data" / "valid" / "Person-001.yaml"
+    data.unlink()
+    again = bash(SCAFFOLD, "--host", str(host), "--repair", "tests/data/valid/Person-001.yaml", env={"LINKML_TEMPLATE_SKIP_PIN_CHECK": "1"})
+    assert again and data.is_file(), again.out
     bad = bash(SCAFFOLD, "--host", str(host), "--repair", "justfile", env={"LINKML_TEMPLATE_SKIP_PIN_CHECK": "1"})
-    assert bad.rc == 2 and "not a file this skill owns" in bad.out
+    assert bad.rc == 2 and "not a file this skill owns" in bad.out and "git history" in bad.out
+
+
+def test_a_host_inside_the_skills_own_folder_is_refused(tmp_path):
+    result = bash(SCAFFOLD, "--host", str(SKILL / "templates"), env={"LINKML_TEMPLATE_SKIP_PIN_CHECK": "1"})
+    assert result.rc == 2 and "inside this skill's own folder" in result.out, result.out
+    assert not (SKILL / "templates" / ".linkml").exists() and sorted(SKILL.glob(".linkml-staging-*")) == []
+
+
+def test_a_leftover_staging_directory_and_a_vendored_schema_are_skipped(tmp_path):
+    host = make_host(tmp_path)
+    write(host / ".linkml-staging-old" / "src" / "x" / "schema" / "x.yaml", SCHEMA)
+    write(host / "vendor" / "other" / "other.yaml", SCHEMA)
+    result = scaffold(host)
+    assert result, result.out
+    assert matches(result.out, r"^handoff: \.linkml-staging-old/ is a staging directory an interrupted run left behind"), result.out
+    assert (host / ".linkml-staging-old" / "src" / "x" / "schema" / "x.yaml").is_file() and staging_left(host) == [".linkml-staging-old"]
+
+
+def test_a_crlf_readme_keeps_its_line_endings(tmp_path):
+    host = make_host(tmp_path)
+    (host / "README.md").write_bytes(b"# Demo\r\n\r\nIntro.\r\n\r\n## Usage\r\n")
+    assert scaffold(host)
+    raw = (host / "README.md").read_bytes()
+    assert b"The data model is a sidecar." in raw and raw.count(b"\n") == raw.count(b"\r\n"), raw
+    assert b"\r" not in (host / ".linkml" / "README.md").read_bytes()
+
+
+def test_a_copier_that_cannot_run_exits_2_and_leaves_nothing(tmp_path):
+    host = make_host(tmp_path)
+    result = scaffold(host, env={"LINKML_COPIER": str(tmp_path / "no-such-copier")})
+    assert result.rc == 2 and "copier could not be run" in result.out, result.out
+    assert not (host / ".linkml").exists() and staging_left(host) == []
+
+
+def test_the_pin_is_checked_on_a_local_clone_too(tmp_path, capsys):
+    mod = load_scaffold_module()
+    clone = tmp_path / "template"
+    write(clone / "copier.yml", "_min_copier_version: '9'\n")
+    git = Git(clone)
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-q", "-m", "template")
+    git("tag", "v9.9.9")
+    sha = run(["git", "-C", clone, "rev-parse", "HEAD"]).out.strip()
+    mod.check_pin(str(clone), "v9.9.9", sha, False)
+    assert "pin verified: v9.9.9" in capsys.readouterr().out
+    with pytest.raises(mod.Refused) as caught:
+        mod.check_pin(str(clone), "v9.9.9", "0" * 40, False)
+    assert caught.value.code == 2 and "not the pinned" in str(caught.value)
+    with pytest.raises(mod.Refused):
+        mod.check_pin(str(clone), "v0.0.1", sha, False)
+    plain = tmp_path / "plain"
+    write(plain / "copier.yml", "{}\n")
+    mod.check_pin(str(plain), "v9.9.9", sha, False)
+    assert "pin unverified" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("url", "named"),
+    [
+        ("https://acme.github.io/demo", True),
+        ("https://github.com/acme/demo", True),
+        ("https://acme.gitlab.io/demo/", True),
+        ("https://acme.codeberg.page/demo", True),
+        ("https://github.example.org/demo", False),
+        ("https://mygithub.com/demo", False),
+        ("https://w3id.org/acme/demo", False),
+    ],
+)
+def test_a_code_host_is_known_by_its_host_name(url, named):
+    assert load_scaffold_module().on_code_host(url) is named
 
 
 REPAIR_ENV = {"LINKML_TEMPLATE_SKIP_PIN_CHECK": "1"}

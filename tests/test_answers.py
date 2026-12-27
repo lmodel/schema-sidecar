@@ -65,6 +65,13 @@ def test_a_value_with_quotes_is_json_quoted():
         ({"SCHEMA_ID": "w3id.org/acme/demo"}, "http(s)"),
         ({"PROJ_DESC": ""}, "PROJ_DESC is not set"),
         ({"COPYRIGHT_YEAR": "26"}, "COPYRIGHT_YEAR"),
+        ({"PROJ_DESC": 'A "quoted" host'}, "PROJ_DESC holds a quote"),
+        ({"PROJ_DESC": "two\nlines"}, "PROJ_DESC holds a quote"),
+        ({"FULL_NAME": "Back\\slash"}, "FULL_NAME holds a quote"),
+        ({"EMAIL": "a b@example.org"}, "EMAIL holds whitespace"),
+        ({"DOCS_URL": "acme.github.io/demo/"}, "DOCS_URL must start with"),
+        ({"REPO_URL": "github.com/acme/demo"}, "REPO_URL must start with"),
+        ({"SCHEMA_ID": "https://acme.github.io/demo"}, "code host"),
     ],
 )
 def test_a_bad_fact_is_refused_with_its_name(change, needle):
