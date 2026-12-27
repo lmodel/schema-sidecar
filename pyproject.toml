@@ -10,7 +10,7 @@ readme = "src/schema_sidecar/README.md"
 license = "Apache-2.0 AND MIT"
 license-files = ["LICENSE", "carried-template/linkml-project-copier/LICENSE"]
 authors = [{ name = "Noel McLoughlin" }]
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 dependencies = []
 keywords = ["agent-skills", "linkml", "schema", "data-model", "copier", "linkml-project-copier", "sidecar", "json-schema", "pydantic", "owl", "shacl"]
 classifiers = [

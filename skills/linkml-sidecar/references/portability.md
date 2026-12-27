@@ -6,7 +6,7 @@ The scaffold writes files, so any directory tree works. What varies is the shell
 | --- | --- | --- | --- |
 | Linux, git, GitHub | everything | - | - |
 | macOS | everything, on the stock bash 3.2 | - | - |
-| RHEL 9 or 8 | everything | RHEL 8's `python3`, 3.6, which the scaffold passes over | a Python of 3.10 or later for the project: uv downloads one, or `dnf install python3.12` (below) |
+| RHEL 9 or 8 | everything | the system's `python3`, which is too old | Python 3.11 or later: uv downloads one, or `dnf install python3.12` (below) |
 | WSL2 | everything | - | `JUST_TEMPDIR` for the template's `just clean` (below) |
 | Windows, Git for Windows | everything from its bash; the template's justfile already names that shell | the `ln -s` doorway | a junction (below) |
 | Windows, PowerShell | uv, copier, just, the generators | the two scripts, which are bash | run them through Git for Windows' bash (below) |
@@ -20,9 +20,9 @@ The scaffold writes files, so any directory tree works. What varies is the shell
 
 ## RHEL
 
-RHEL 9's `python3` is 3.9: enough for the scaffold, which needs 3.8, and for copier, but not for the project, which needs 3.10. uv downloads a Python for the project when it may. Where it may not, install one from the system's packages, `sudo dnf install python3.12`, and uv finds it. RHEL 10's `python3` is 3.12 already.
+linkml-sidecar needs Python 3.11 or later, and the `python3` of RHEL 9 and RHEL 8 is older. uv downloads a newer one when it may. Where it may not, install one from the system's packages, `sudo dnf install python3.12`, and uv finds it. RHEL 10's `python3` is 3.12 already.
 
-RHEL 8's `python3` is 3.6, which the scaffold passes over: it runs through `uv run`, which finds the newer Python. Set `UV_PYTHON=3.12` there as well, or uv builds copier and just on the old `python3` and downloads a Python for them.
+Set `UV_PYTHON=3.12` there as well. Without it, uv runs copier on the old `python3`: RHEL 9 gets an older copier, and on RHEL 8 uv downloads another Python, or fails where it may not.
 
 A company's root certificate goes into the system's store (`/etc/pki/ca-trust/source/anchors/`, then `update-ca-trust extract`), where git and curl read it. uv reads it only when told to ([below](#behind-a-company-proxy-or-package-mirror)).
 

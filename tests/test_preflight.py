@@ -18,7 +18,7 @@ import shutil
 
 import pytest
 
-from conftest import PREFLIGHT, REPO, WORKFLOW, Git, add_lokf, bash, have, load_scaffold_module, make_host, matches, read, run, write
+from conftest import OLDEST_PYTHON, PREFLIGHT, REPO, WORKFLOW, Git, add_lokf, bash, have, load_scaffold_module, make_host, matches, read, run, write
 
 OURS = "_commit: v0.5.0\n_src_path: gh:linkml/linkml-project-copier\n"
 SCHEMA = "id: https://w3id.org/acme/demo\nname: demo\nimports:\n  - linkml:types\nclasses:\n  Thing:\n"
@@ -487,13 +487,36 @@ def stubs(tmp_path, uvx_says="", curl_rc=0):
     "uv_says, why",
     [
         ("hint: Consider enabling use of system TLS certificates with the `--system-certs` command-line flag", "uv does not trust this network's certificates - set UV_SYSTEM_CERTS=true"),
-        ("error: No interpreter found for Python >=3.9 in virtual environments, managed installations, or search path", "uv finds no Python that copier runs on"),
+        ("error: No interpreter found for Python >=3.11 in virtual environments, managed installations, or search path", "uv finds no Python that copier runs on"),
         ("Caused by: dns error: failed to lookup address information", "uv cannot reach the package index pypi.org"),
     ],
 )
 def test_says_why_uvx_cannot_run_copier(tmp_path, uv_says, why):
     result = preflight_at(make_host(tmp_path / "host"), tmp_path, env=stubs(tmp_path, uv_says), unset=NO_INDEX + ("LINKML_PREFLIGHT_OFFLINE",))
     assert result and matches(result.out, rf"^missing copier     {re.escape(why)}"), result.out
+
+
+BEFORE_OLDEST = f"3.{int(OLDEST_PYTHON.split('.')[1]) - 1}"
+
+
+@pytest.mark.parametrize(
+    "pinned, warned",
+    [("2.7", True), (BEFORE_OLDEST, True), (f"{BEFORE_OLDEST}.4", True), (OLDEST_PYTHON, False), (f"{OLDEST_PYTHON}.2", False), ("3.20", False)],
+)
+def test_warns_when_the_root_pins_an_older_python(tmp_path, pinned, warned):
+    host = make_host(tmp_path / "host")
+    write(host / ".python-version", f"{pinned}\n")
+    result = preflight(host, env=stubs(tmp_path))
+    said = matches(result.out, rf"^warn    python     root \.python-version pins {re.escape(pinned)}; .* needs {re.escape(OLDEST_PYTHON)} or later$")
+    assert result and said is warned, result.out
+
+
+def test_an_older_python_alone_stops_the_scaffold_too(tmp_path):
+    env = stubs(tmp_path)
+    write(tmp_path / "bin" / "uv", '#!/bin/sh\n[ "$1" = --version ] && echo "uv 0.12.11"\n')
+    result = preflight(make_host(tmp_path / "host"), env=env)
+    assert result and matches(result.out, rf"^missing python     uv finds no Python {re.escape(OLDEST_PYTHON)} or later"), result.out
+    assert "Step 1 (the scaffold) and Step 4" in result.out.splitlines()[-1], result.out
 
 
 def test_names_what_it_cannot_reach(tmp_path):

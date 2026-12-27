@@ -7,6 +7,8 @@ Two [Agent Skills](https://agentskills.io) that give any repository a [LinkML](h
 
 The package also carries the template linkml-sidecar lays down, at the version the skill pins, and the scaffold checks that copy against the pin before it uses it.
 
+The package has no dependencies and needs Python 3.11 or later. With an older default Python, `uvx schema-sidecar` and pip take an earlier release and do not say so. `uvx schema-sidecar@latest` fetches a newer Python and takes the newest release.
+
 ## Install the skills
 
 ```bash

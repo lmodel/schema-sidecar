@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # /// script
-# requires-python = ">=3.8"
+# requires-python = ">=3.11"
 # dependencies = []
 # ///
 """The Python half of linkml-scaffold.sh: lay down a LinkML schema project.
@@ -71,7 +71,7 @@ a tag of the host's choosing cannot stand in for the template.
 
 Every line it prints starts with `scaffold:`, `handoff:` or `next:`, so a
 skill can read it back. `--dry-run` prints the same lines and writes
-nothing. Python 3.8 or later, standard library only.
+nothing. Python 3.11 or later, standard library only.
 """
 
 from __future__ import annotations
@@ -232,6 +232,8 @@ EARLIER_PREFLIGHTS = frozenset(
         "2d8c878fb6bb629a449f1ae039657334514f3f9d939e6cf394bf71ee8c1b09cd",
         "17edfa125acb6af698b46b4109efa7390f8cf49114ce1b37c6001b6a0e651824",
         "116af76aa4328df388c72698764c0799800b6aefa78f036643a7394482685c43",
+        "5fe1fde7671387176ea7f7d1f005910f7167d7620faf162d701fe4f60bb68ceb",
+        "66f45700ca24de6b8682e6ec94626a72609daa757d879ac77a1268fd760e6a53",
     )
 )
 # The template's released tags a project may record, and the commit each one
@@ -347,7 +349,6 @@ def write(path, text, dry, mode=None):
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     # A host file that ends its lines with CRLF keeps them; every other file is written with LF.
-    # open() rather than Path.write_text, whose newline argument needs Python 3.10.
     with path.open("w", encoding="utf-8", newline=line_ending(path)) as handle:
         handle.write(text)
     if mode is not None:

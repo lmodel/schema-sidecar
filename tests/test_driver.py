@@ -2,7 +2,7 @@
 
 The order is knowledge-trust-ladder's: `uv run` on the half's own header
 first, then python3, then python as the last resort, each of the last two
-only when it is 3.8 or later. Stand-ins on PATH record how they were
+only when it is recent enough. Stand-ins on PATH record how they were
 called, so no Python half runs here, and PATH holds nothing else the
 driver could find on this machine.
 """
@@ -12,13 +12,13 @@ from __future__ import annotations
 import re
 import shutil
 
-from conftest import SCAFFOLD, SCAFFOLD_PY, run
+from conftest import OLDEST_PYTHON, SCAFFOLD, SCAFFOLD_PY, run
 
 HALF = str(SCAFFOLD_PY.resolve())
 
 
 def drive(tmp_path, **tools):
-    """Run the driver with only the named stand-ins on PATH; True means a Python of 3.8 or later."""
+    """Run the driver with only the named stand-ins on PATH; True means a Python that is recent enough."""
     bindir = tmp_path / "bin"
     bindir.mkdir()
     (bindir / "dirname").symlink_to(shutil.which("dirname"))
@@ -34,7 +34,7 @@ def test_uv_runs_the_python_half_first(tmp_path):
     assert done.rc == 0 and done.out == f"uv ran: run --quiet {HALF} --dry-run"
 
 
-def test_without_uv_a_python3_of_3_8_or_later_runs_it(tmp_path):
+def test_without_uv_a_recent_python3_runs_it(tmp_path):
     done = drive(tmp_path, python3=True, python=True)
     assert done.rc == 0 and done.out == f"python3 ran: {HALF} --dry-run"
 
@@ -46,10 +46,10 @@ def test_python_is_the_last_resort(tmp_path):
 
 def test_an_older_python_and_no_uv_stop_with_exit_2(tmp_path):
     done = drive(tmp_path, python3=False, python=False)
-    assert done.rc == 2 and "needs uv, or python3 3.8 or later" in done.out
+    assert done.rc == 2 and f"needs uv, or python3 {OLDEST_PYTHON} or later" in done.out
 
 
 def test_the_half_s_header_names_no_package_for_a_mirror_to_refuse():
     header = re.search(r"^# /// script\n(.*?)^# ///$", SCAFFOLD_PY.read_text(encoding="utf-8"), re.M | re.S).group(1)
-    assert '# requires-python = ">=3.8"' in header
+    assert f'# requires-python = ">={OLDEST_PYTHON}"' in header
     assert "# dependencies = []" in header and "exclude-newer" not in header

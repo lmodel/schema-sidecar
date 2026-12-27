@@ -2,7 +2,7 @@
 name: linkml-sidecar
 description: 'Install a LinkML schema project (a pinned linkml-project-copier project with its generators, docs and tests, and a dummy schema) in the repository this skill sits in: at the root of an empty repository, or as a `.linkml/` sidecar with a `linkml_schema` doorway link beside the code of any other, without touching the host''s build; or give a schema the repository already holds that toolchain in place (`--adopt`). Use when: a repo has no LinkML schema project yet and someone asks to add, scaffold, bootstrap or set up a LinkML project, sidecar, data model or domain schema, in a new repository or an existing one, with or without a KTL `.lokf/` bundle, which it never writes; or to check, repair or update a project it installed. Not for authoring classes, slots or enums; that is the linkml-author skill, which this one hands off to when done. Keywords: LinkML, schema, data model, copier, linkml-project-copier, sidecar, JSON Schema, Pydantic, OWL, SHACL, LOKF, KTL, domain schema.'
 license: Apache-2.0
-compatibility: 'Requires bash (Git for Windows on Windows) and uv, which runs copier, just and the project''s own Python; one network run to github.com and pypi.org for the scaffold; Python 3.10+ for the project. Any forge or none; Step 5''s workflow is GitHub Actions or Forgejo Actions. Works with or without a `.lokf/` KTL bundle, and never writes in one.'
+compatibility: 'Requires bash (Git for Windows on Windows), Python 3.11+, and uv, which runs copier, just and the project''s own Python; one network run to github.com and pypi.org for the scaffold. Any forge or none; Step 5''s workflow is GitHub Actions or Forgejo Actions. Works with or without a `.lokf/` KTL bundle, and never writes in one.'
 ---
 
 # linkml-sidecar

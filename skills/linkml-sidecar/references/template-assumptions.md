@@ -15,7 +15,7 @@ This page is for whoever maintains this skill: it is the catalogue the scaffold 
 | 9 | `project_name` doubles as the GitHub repository name in URLs | `PROJ_NAME` is the host repository's name | yes |
 | 10 | The upstream example fails `just lint` (`ALIVE/DEAD/UNKNOWN` and an undescribed slot under the recommended rules) | `add_example: false` and a skill-owned dummy that lints clean. A deleted `_skip_if_exists` file would be rendered again on update, so the example is never generated | partly |
 | 11 | uv-dynamic-versioning reads the repository's git tags for the package version | Documented: the sidecar's version is the host's tag, `0.0.0` without one | no |
-| 12 | A root `.python-version` is read inside `.linkml/` too | The preflight warns when it pins below 3.10 | no |
+| 12 | A root `.python-version` is read inside `.linkml/` too | The preflight warns when it pins below 3.11 | no |
 | 13 | A five-version CI matrix, PyPI publishing and a docs preview on by default | One Python version in the hoisted workflow; `gh_action_pypi` and `gh_action_docs_preview` answered `false` | yes |
 | 14 | ruff, codespell, typos and pytest are configured for "the repository" | The nested `pyproject.toml` scopes them to `.linkml/`; pytest skips dot-directories from the host root; the host excludes `.linkml/` from its Markdown and link checks | partly |
 | 15 | `--trust` is required (jinja2_time and migrations run template code) | The tag and the commit it names are verified before copier runs, and copier is given the commit, so it renders the files that were read; a moved tag stops the scaffold | no |

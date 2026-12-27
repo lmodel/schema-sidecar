@@ -21,7 +21,7 @@ the scaffold will check, and the scaffold checks what git holds.
     python3 scripts/carry-template.py --clone <path>   use a clone already made
 
 TEMPLATE_URL defaults to the lmodel organisation's copy of the template,
-whose tags are upstream's. Standard library only, Python 3.9 or later.
+whose tags are upstream's. Standard library only, Python 3.11 or later.
 """
 
 from __future__ import annotations
