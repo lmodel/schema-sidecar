@@ -216,7 +216,11 @@ def test_an_adopted_schema_stays_where_it_is_and_the_sidecar_points_at_it(tmp_pa
     assert "## The doorway" not in readme and "linkml_schema" not in readme.split("## Remove it")[0], readme
     assert readme.index("## Where the schema is") < readme.index("## Remove it") < readme.index("## Learn more")
     assert "The schema stays where it is" in readme and "drop the sidecar aside" not in readme
-    assert matches(result.out, r"^handoff: just lint lints every YAML file in schema/"), result.out
+    # An adopted schema is linted by its file: its folder is the host's, and may hold other YAML.
+    justfile = read(side / "justfile")
+    assert "uv run linkml-lint {{source_schema_path}}" in justfile and "linkml-lint {{source_schema_dir}}" not in justfile, justfile
+    assert "uv run linkml-lint ../schema/demo.yaml\n" in readme and "the `lint` line of `justfile` names the file" in readme, readme
+    assert matches(result.out, r"^handoff: just lint reads schema/demo\.yaml and the modules it imports"), result.out
     assert MARKER not in read(side / "project.justfile") and not (host / "linkml_schema").exists() and not (host / "llms.txt").exists()
     assert {p: read(p) for p in before} == before
     assert matches(result.out, r"^handoff: SCHEMA_ID=https://w3id\.org/acme/demo$") and matches(result.out, r"^handoff: adopted schema/demo\.yaml: config\.public\.mk names its folder \(LINKML_SCHEMA_SOURCE_DIR=\.\./schema\)")
@@ -237,7 +241,6 @@ def test_an_adopted_schema_stays_where_it_is_and_the_sidecar_points_at_it(tmp_pa
         ("schema/demo.yaml", SCHEMA, (), {"PROJ_SLUG": "other"}, "PROJ_SLUG='other', but the adopted schema file is demo.yaml"),
         ("schema/demo.yaml", "name: demo\nclasses: {}\n", (), {}, "does not read as a LinkML schema"),
         (".linkml/demo.yaml", SCHEMA, (), {}, "is inside .linkml/"),
-        ("demo.yaml", SCHEMA, (), {}, "folder of its own"),
         ("my schema/demo.yaml", SCHEMA, (), {}, "cannot take unquoted"),
         ("sch$ma/demo.yaml", SCHEMA, (), {}, "cannot take unquoted"),
     ],
@@ -249,6 +252,50 @@ def test_adoption_checks_the_file_before_anything_is_written(tmp_path, path, con
     result = scaffold(host, "--adopt", path, *args, facts={**{k: v for k, v in FACTS.items() if k != "PROJ_SLUG"}, **facts})
     assert result.rc == 2 and needle in result.out, result.out
     assert sorted(str(p) for p in host.rglob("*")) == before
+
+
+def test_a_schema_at_the_hosts_root_is_adopted_by_its_file(tmp_path):
+    host = make_host(tmp_path)
+    write(host / "demo.yaml", SCHEMA)
+    write(host / "compose.yaml", "services: {}\n")
+    facts = {k: v for k, v in FACTS.items() if k not in ("PROJ_SLUG", "SCHEMA_ID")}
+    result = scaffold(host, "--adopt", "demo.yaml", facts=facts)
+    assert result, result.out
+    side = host / ".linkml"
+    assert 'LINKML_SCHEMA_SOURCE_DIR=".."' in read(side / "config.public.mk")
+    justfile = read(side / "justfile")
+    assert "uv run linkml-lint {{source_schema_path}}" in justfile and "linkml-lint {{source_schema_dir}}" not in justfile, justfile
+    readme = read(side / "README.md")
+    assert "a schema the repository already had: `demo.yaml`" in readme and "uv run linkml-lint ../demo.yaml\n" in readme, readme
+    assert "# says where the schema is: demo.yaml in the host" in readme
+    assert "lives at `demo.yaml` in the repository" in read(side / "src" / "demo" / "schema" / "README.md")
+    assert matches(result.out, r"^handoff: adopted demo\.yaml: config\.public\.mk names its folder \(LINKML_SCHEMA_SOURCE_DIR=\.\.\)"), result.out
+    assert matches(result.out, r'^handoff: Step 5\'s workflow runs on \.linkml/\*\* only; add "demo\.yaml" and each module it imports'), result.out
+    assert matches(result.out, r"^handoff: just lint reads demo\.yaml and the modules it imports"), result.out
+    assert read(host / "demo.yaml") == SCHEMA and tokens_left(side) == [] and staging_left(host) == []
+    if have("just"):
+        lint = run(["just", "--justfile", side / "justfile", "lint"], cwd=host)
+        assert lint and lint.out.strip().endswith("uv run linkml-lint ../demo.yaml"), lint.out
+    # The finished sidecar says the same place when it is read back.
+    again = bash(SCAFFOLD, "--host", str(host), "--repair", "README.md", env={"LINKML_TEMPLATE_SKIP_PIN_CHECK": "1"})
+    assert again and "is as this skill writes it" in again.out, again.out
+
+
+def test_repair_gives_an_adopted_sidecar_the_lint_line_an_earlier_release_did_not_write(tmp_path):
+    host = make_host(tmp_path)
+    write(host / "schema" / "demo.yaml", SCHEMA)
+    assert scaffold(host, "--adopt", "schema/demo.yaml", facts={k: v for k, v in FACTS.items() if k not in ("PROJ_SLUG", "SCHEMA_ID")})
+    justfile = host / ".linkml" / "justfile"
+    write(justfile, read(justfile).replace("{{source_schema_path}}\n", "{{source_schema_dir}}\n"))
+    env = {"LINKML_TEMPLATE_SKIP_PIN_CHECK": "1"}
+    repaired = bash(SCAFFOLD, "--host", str(host), "--repair", "justfile", env=env)
+    assert repaired and "uv run linkml-lint {{source_schema_path}}" in read(justfile), repaired.out
+    again = bash(SCAFFOLD, "--host", str(host), "--repair", "justfile", env=env)
+    assert again and "already lints the schema file" in again.out, again.out
+    # A justfile whose lint recipe is somebody's own is left as it is.
+    write(justfile, read(justfile).replace("uv run linkml-lint {{source_schema_path}}", "uv run my-lint"))
+    other = bash(SCAFFOLD, "--host", str(host), "--repair", "justfile", env=env)
+    assert other.rc == 3 and "its lint recipe is not the one this skill knows" in other.out, other.out
 
 
 def test_a_host_with_a_bundle_gets_the_plain_sidecar_and_the_bundle_is_left_alone(tmp_path):
@@ -703,19 +750,26 @@ def test_the_real_template_passes_the_gate_on_a_plain_host(tmp_path):
 
 
 @pytest.mark.slow
-def test_the_real_template_passes_the_gate_on_an_adopted_schema(tmp_path):
-    """The dummy schema, placed in the host before the sidecar exists, adopted where it lies: every recipe reads it through config.public.mk."""
+@pytest.mark.parametrize(("schema", "source_dir"), [("schema/demo.yaml", "../schema"), ("demo.yaml", "..")])
+def test_the_real_template_passes_the_gate_on_an_adopted_schema(tmp_path, schema, source_dir):
+    """The dummy schema, placed in the host before the sidecar exists, adopted where it lies: every recipe reads it through config.public.mk.
+
+    Its folder holds YAML that is no schema, and at the root it is the whole
+    repository, so the lint recipe must read the schema file and not the folder.
+    """
     rendered = read(TEMPLATES / "linkml" / "schema" / "plain" / "schema.yaml")
     for token, value in {**FACTS, "TEMPLATE_REF": pin()[0]}.items():
         rendered = rendered.replace(f"<{token}>", value)
-    write(tmp_path / "schema" / "demo.yaml", rendered)
-    host = slow_host(tmp_path, adopt="schema/demo.yaml")
-    assert 'LINKML_SCHEMA_SOURCE_DIR="../schema"' in read(host / ".linkml" / "config.public.mk")
+    write(tmp_path / schema, rendered)
+    write((tmp_path / schema).parent / "compose.yaml", "services:\n  web:\n    image: example\n")
+    host = slow_host(tmp_path, adopt=schema)
+    assert f'LINKML_SCHEMA_SOURCE_DIR="{source_dir}"' in read(host / ".linkml" / "config.public.mk")
+    assert "uv run linkml-lint {{source_schema_path}}" in read(host / ".linkml" / "justfile")
     for recipe in ("install", "lint", "test", "site"):
         result = gate(host, recipe)
         assert result, f"just {recipe} failed:\n{result.out[-3000:]}"
     assert (host / ".linkml" / "src" / "demo" / "datamodel" / "demo.py").is_file(), "gen-project read the adopted schema"
-    assert read(host / "schema" / "demo.yaml") == rendered, "the adopted schema was changed"
+    assert read(host / schema) == rendered, "the adopted schema was changed"
     git = Git(host)
     git("add", "-A")
     git("commit", "-q", "-m", "scaffolded")

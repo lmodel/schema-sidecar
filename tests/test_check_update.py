@@ -1,0 +1,365 @@
+"""A finished project against the skill that laid it: --check, --update, and --repair of the preflight.
+
+--check reads and writes nothing. --update has copier move the project to the
+template the skill pins, on a committed and unchanged tree, after it has
+checked both versions copier renders. The fast tests run tests/fake_copier.py,
+which does to a sidecar what the real copier was seen to do from v0.4.2 to
+v0.5.0. The slow test runs the real one over those two versions.
+"""
+
+from __future__ import annotations
+
+import sys
+
+import pytest
+
+from conftest import FACTS, FAKE_COPIER, SCAFFOLD, TEMPLATES, Git, bash, have, load_scaffold_module, make_host, matches, pin, read, run, scaffold, template_src, tree, write
+
+# The template version before the pin, and the commit its tag names.
+OLD = {"LINKML_TEMPLATE_REF": "v0.4.2", "LINKML_TEMPLATE_SHA": "b016213464c2b5a5143fec905872f97fa5aadbe5"}
+QUIET = {"LINKML_TEMPLATE_SKIP_PIN_CHECK": "1"}
+COPIER = {"LINKML_COPIER": f"{sys.executable} {FAKE_COPIER}"}
+SCHEMA = "id: https://w3id.org/acme/demo\nname: demo\nprefixes:\n  linkml: https://w3id.org/linkml/\nimports:\n  - linkml:types\nclasses:\n  Thing:\n    attributes:\n      name:\n"
+PREFLIGHT = ".linkml/scripts/linkml-preflight.sh"
+
+
+def commit(host, message="scaffolded"):
+    git = Git(host)
+    git("add", "-A")
+    git("commit", "-q", "-m", message)
+    return git
+
+
+def sidecar(tmp_path, old=False, adopt=None):
+    """A host with a committed sidecar, at the pin or at the version before it."""
+    host = make_host(tmp_path)
+    args, facts = (), FACTS
+    if adopt:
+        write(host / adopt, SCHEMA)
+        args, facts = ("--adopt", adopt), {k: v for k, v in FACTS.items() if k not in ("PROJ_SLUG", "SCHEMA_ID")}
+    result = scaffold(host, *args, facts=facts, env=OLD if old else None)
+    assert result, result.out
+    commit(host)
+    return host
+
+
+def check(host, *args, env=None):
+    return bash(SCAFFOLD, "--host", str(host), "--check", *args, env={**QUIET, **(env or {})})
+
+
+def update(host, *args, env=None):
+    return bash(SCAFFOLD, "--host", str(host), "--update", *args, env={**QUIET, **COPIER, **(env or {})})
+
+
+def in_process(monkeypatch, mod, *argv, env=None):
+    """Run the scaffold's Python half in this process, so a test can change one of its lists first."""
+    ref, sha = pin()
+    for name, value in {"LINKML_TEMPLATE_REF": ref, "LINKML_TEMPLATE_SHA": sha, **COPIER, **(env or {})}.items():
+        monkeypatch.setenv(name, value)
+    return mod.main([str(a) for a in argv])
+
+
+# ---- --check ---------------------------------------------------------------
+
+
+def test_check_finds_nothing_to_do_in_a_new_sidecar_and_writes_nothing(tmp_path):
+    host = sidecar(tmp_path)
+    before = tree(host)
+    result = check(host)
+    ref, _ = pin()
+    assert result, result.out
+    assert matches(result.out, rf"^handoff: template: at the pin \({ref}\)$"), result.out
+    assert matches(result.out, r"^handoff: preflight: \.linkml/scripts/linkml-preflight\.sh is this skill's copy$"), result.out
+    assert matches(result.out, r"^scaffold: nothing to do") and not matches(result.out, r"^next: "), result.out
+    assert tree(host) == before
+
+
+def test_check_names_each_difference_and_the_option_that_puts_it_right(tmp_path):
+    host = sidecar(tmp_path, old=True)
+    (host / ".linkml" / "README.md").unlink()
+    (host / ".linkml" / "scripts" / "linkml-preflight.sh").unlink()
+    write(host / ".linkml" / "LICENSE", "Another license.\n")
+    write(host / ".linkml" / "project.justfile", "# nothing of the skill's\n")
+    write(host / ".linkml" / "config.yaml", "excludes: []\n")
+    before = tree(host)
+    result = check(host)
+    assert result, result.out
+    assert matches(result.out, r"^handoff: template: v0\.4\.2, behind the pin \(v0\.5\.0\)$"), result.out
+    assert matches(result.out, r"^handoff: preflight: \.linkml/scripts/linkml-preflight\.sh is missing$"), result.out
+    assert matches(result.out, r"^handoff: missing: README\.md$"), result.out
+    assert matches(result.out, r"^handoff: license: \.linkml/LICENSE differs from the host's LICENSE"), result.out
+    assert matches(result.out, r"^handoff: recipes: project\.justfile lacks the doorway and the merged recipe$"), result.out
+    assert matches(result.out, r"^handoff: generators: a config\.yaml sits beside the generators\.yaml"), result.out
+    for option in ("--update", "--repair scripts/linkml-preflight.sh", "--repair README.md", "--repair project.justfile"):
+        assert matches(result.out, rf"^next: linkml-scaffold\.sh {option}$"), (option, result.out)
+    assert not matches(result.out, r"^scaffold: nothing to do") and tree(host) == before
+
+
+def test_check_reads_a_project_at_the_root_too(tmp_path):
+    host = make_host(tmp_path, code=False)
+    assert scaffold(host)
+    result = check(host)
+    assert result, result.out
+    assert matches(result.out, r"^scaffold: checking the project at the root against this skill"), result.out
+    assert matches(result.out, r"^handoff: template: at the pin") and matches(result.out, r"^handoff: preflight: .* is this skill's copy$"), result.out
+    assert matches(result.out, r"^scaffold: nothing to do"), result.out
+
+
+def test_check_says_when_an_adopted_schemas_lint_recipe_reads_the_folder(tmp_path):
+    host = sidecar(tmp_path, adopt="schema/demo.yaml")
+    assert matches(check(host).out, r"^scaffold: nothing to do")
+    justfile = host / ".linkml" / "justfile"
+    write(justfile, read(justfile).replace("{{source_schema_path}}\n", "{{source_schema_dir}}\n"))
+    result = check(host)
+    assert matches(result.out, r"^handoff: lint: the lint line of \.linkml/justfile names the schema's folder, so just lint reads every YAML file below schema/$"), result.out
+    assert matches(result.out, r"^next: linkml-scaffold\.sh --repair justfile$"), result.out
+
+
+@pytest.mark.parametrize(
+    ("recorded", "needle"),
+    [
+        ("v9.9.9", r"^handoff: template: v9\.9\.9, ahead of the pin"),
+        ("v0.3.0", r"^handoff: template: v0\.3\.0, behind the pin \(v0\.5\.0\); this skill lists no commit for that version"),
+        ("v0.5.0-2-gabcdef0", r"^handoff: template: the answers record v0\.5\.0-2-gabcdef0, which is no released tag"),
+    ],
+)
+def test_check_says_where_any_recorded_version_stands(tmp_path, recorded, needle):
+    host = sidecar(tmp_path)
+    answers = host / ".linkml" / ".copier-answers.yml"
+    write(answers, read(answers).replace("_commit: v0.5.0", f"_commit: {recorded}"))
+    result = check(host)
+    assert result and matches(result.out, needle), result.out
+    assert not matches(result.out, r"^next: linkml-scaffold\.sh --update"), result.out
+
+
+def test_check_and_update_need_a_finished_project_and_run_alone(tmp_path):
+    host = make_host(tmp_path)
+    for option in ("--check", "--update"):
+        result = bash(SCAFFOLD, "--host", str(host), option, env=QUIET)
+        assert result.rc == 3 and "no sidecar and no schema project at the root" in result.out, result.out
+        both = bash(SCAFFOLD, "--host", str(host), option, "--repair", "README.md", env=QUIET)
+        assert both.rc == 2 and "each run alone" in both.out, both.out
+    assert not (host / ".linkml").exists()
+
+
+# ---- --repair of the preflight ----------------------------------------------
+
+
+def test_repair_replaces_an_earlier_releases_preflight_and_refuses_an_edit(tmp_path, monkeypatch, capsys):
+    mod = load_scaffold_module()
+    host = sidecar(tmp_path)
+    copy = host / ".linkml" / "scripts" / "linkml-preflight.sh"
+    ours = copy.read_bytes()
+    earlier = b"#!/usr/bin/env bash\r\necho an earlier release's preflight\r\n"
+    monkeypatch.setattr(mod, "EARLIER_PREFLIGHTS", frozenset({mod.text_hash(earlier)}))
+    copy.write_bytes(earlier)
+    assert mod.preflight_state(host) == "earlier"
+    assert in_process(monkeypatch, mod, "--host", host, "--check") == 0
+    out = capsys.readouterr().out
+    assert matches(out, r"^handoff: preflight: .* is a copy an earlier release of this skill wrote$") and matches(out, r"^next: linkml-scaffold\.sh --repair scripts/linkml-preflight\.sh$"), out
+    assert in_process(monkeypatch, mod, "--host", host, "--repair", ".linkml/scripts/linkml-preflight.sh") == 0
+    assert "is a copy an earlier release of this skill wrote; this skill's replaces it" in capsys.readouterr().out
+    assert copy.read_bytes().replace(b"\r\n", b"\n") == ours and mod.preflight_state(host) == "current"
+    assert in_process(monkeypatch, mod, "--host", host, "--repair", "scripts/linkml-preflight.sh") == 0
+    assert "is as this skill writes it; nothing to do" in capsys.readouterr().out
+    # An edit is in no list, and is never overwritten.
+    edited = ours + b"\n# a line somebody added\n"
+    copy.write_bytes(edited)
+    assert in_process(monkeypatch, mod, "--host", host, "--repair", "scripts/linkml-preflight.sh") == 3
+    assert "is neither this skill's copy nor one an earlier release wrote" in capsys.readouterr().out and copy.read_bytes() == edited
+    assert in_process(monkeypatch, mod, "--host", host, "--check") == 0
+    out = capsys.readouterr().out
+    assert matches(out, r"^handoff: preflight: .* is neither this skill's copy nor one an earlier release wrote") and not matches(out, r"^next: .*linkml-preflight"), out
+
+
+def test_repair_writes_a_missing_preflight_in_a_sidecar_and_at_the_root(tmp_path):
+    for name, code in (("side", True), ("root", False)):
+        host = make_host(tmp_path / name, code=code)
+        assert scaffold(host)
+        copy = host / ".linkml" / "scripts" / "linkml-preflight.sh"
+        copy.unlink()
+        result = bash(SCAFFOLD, "--host", str(host), "--repair", "scripts/linkml-preflight.sh", env=QUIET)
+        assert result and copy.read_bytes() == (TEMPLATES / "scripts" / "linkml-preflight.sh").read_bytes(), result.out
+        assert copy.stat().st_mode & 0o111
+    nothing = make_host(tmp_path / "none")
+    result = bash(SCAFFOLD, "--host", str(nothing), "--repair", "scripts/linkml-preflight.sh", env=QUIET)
+    assert result.rc == 3 and not (nothing / ".linkml").exists(), result.out
+
+
+# ---- --update --------------------------------------------------------------
+
+
+def test_update_moves_a_committed_sidecar_to_the_pin(tmp_path):
+    host = sidecar(tmp_path, old=True)
+    assert "_commit: v0.4.2" in read(host / ".linkml" / ".copier-answers.yml")
+    result = update(host)
+    assert result, result.out
+    side = host / ".linkml"
+    assert matches(result.out, r"^scaffold: update \.linkml/ from v0\.4\.2 to v0\.5\.0; template gh:linkml/linkml-project-copier$"), result.out
+    assert matches(result.out, rf"^scaffold: run in {side}: .* update --trust --defaults --vcs-ref v0\.5\.0 --data-file \S+ --quiet$"), result.out
+    assert "_commit: v0.5.0" in read(side / ".copier-answers.yml") and "newer:" in read(side / "justfile")
+    # The pinned template writes no LICENSE beside an existing one, so copier removes it and the host's is copied again.
+    assert matches(result.out, r"^scaffold: copier removed \.linkml/LICENSE") and read(side / "LICENSE") == read(host / "LICENSE"), result.out
+    assert matches(result.out, r"^handoff: the template in \.linkml/ moved from v0\.4\.2 to v0\.5\.0: 2 path\(s\) changed, and nothing is committed$"), result.out
+    assert matches(result.out, r"^next: just --justfile \.linkml/justfile install && ") and matches(result.out, r"^next: git diff -- \.linkml "), result.out
+    assert Git(host)("log", "--oneline").count("\n") == 1, "the update committed something"
+    assert matches(update(host).out, r"^scaffold: nothing to do: the template in \.linkml/ is at the pin")
+
+
+def test_update_moves_a_project_at_the_root_without_the_sidecars_answers(tmp_path):
+    host = make_host(tmp_path, code=False)
+    assert scaffold(host, env=OLD)
+    commit(host)
+    result = update(host)
+    assert result, result.out
+    assert matches(result.out, rf"^scaffold: run in {host}: .* update --trust --defaults --vcs-ref v0\.5\.0 --quiet$"), result.out
+    assert "_commit: v0.5.0" in read(host / ".copier-answers.yml") and (host / "LICENSE").is_file()
+    assert matches(result.out, r"^next: just install && just lint && just test$") and matches(result.out, r"^next: git diff -- \. "), result.out
+
+
+def test_update_names_changed_paths_from_a_project_below_the_repositorys_root(tmp_path):
+    repo = make_host(tmp_path)
+    package = repo / "packages" / "x"
+    write(package / "app.py", "print('x')\n")
+    write(package / "README.md", "# X\n\nIntro.\n\n## Usage\n")
+    (package / "LICENSE").write_bytes((repo / "LICENSE").read_bytes())
+    assert scaffold(package, env=OLD)
+    commit(repo)
+    result = update(package)
+    assert result, result.out
+    assert matches(result.out, r"^handoff: the template in \.linkml/ moved from v0\.4\.2 to v0\.5\.0: 2 path\(s\) changed"), result.out
+    assert "_commit: v0.5.0" in read(package / ".linkml" / ".copier-answers.yml") and read(package / ".linkml" / "LICENSE") == read(repo / "LICENSE")
+
+
+def test_a_dry_run_of_an_update_prints_the_command_and_changes_nothing(tmp_path):
+    host = sidecar(tmp_path, old=True)
+    before = tree(host)
+    result = update(host, "--dry-run")
+    assert result and matches(result.out, r"^scaffold: would run in .*copier.* update --trust --defaults"), result.out
+    assert tree(host) == before
+
+
+@pytest.mark.parametrize(
+    ("spoil", "code", "needle"),
+    [
+        ("edit", 3, "differ from what is committed (.linkml/mkdocs.yml)"),
+        ("untracked", 3, "differ from what is committed (.linkml/notes.txt)"),
+        ("ahead", 3, "ahead of this skill's pin"),
+        ("unlisted", 3, "this skill lists no commit for it"),
+        ("secret", 2, "the _src_path the answers record holds a user name or a password"),
+    ],
+)
+def test_update_refuses_a_project_it_cannot_move_safely(tmp_path, spoil, code, needle):
+    host = sidecar(tmp_path, old=True)
+    side = host / ".linkml"
+    answers = side / ".copier-answers.yml"
+    if spoil == "edit":
+        write(side / "mkdocs.yml", read(side / "mkdocs.yml") + "# mine\n")
+    elif spoil == "untracked":
+        write(side / "notes.txt", "mine\n")
+    else:
+        change = {"ahead": ("_commit: v0.4.2", "_commit: v9.9.9"), "unlisted": ("_commit: v0.4.2", "_commit: v0.3.0"), "secret": ("gh:linkml/linkml-project-copier", "https://alice:s3cret@git.example/linkml-project-copier.git")}[spoil]
+        write(answers, read(answers).replace(*change))
+        commit(host, "changed answers")
+    before = tree(side)
+    result = update(host)
+    assert result.rc == code and needle in result.out and "s3cret" not in result.out, result.out
+    assert tree(side) == before
+
+
+def test_update_needs_the_project_in_git(tmp_path):
+    ignored = make_host(tmp_path / "ignored")
+    assert scaffold(ignored, "--gitignored", env=OLD)
+    commit(ignored)
+    result = update(ignored)
+    assert result.rc == 3 and "is not in git (ignored, or not yet committed)" in result.out, result.out
+    bare = make_host(tmp_path / "bare", git=False)
+    assert scaffold(bare, "--layout", "sidecar", env=OLD)
+    result = update(bare)
+    assert result.rc == 3 and "is in no git repository" in result.out, result.out
+
+
+def test_update_reports_a_conflict_and_a_failed_copier(tmp_path):
+    host = sidecar(tmp_path / "conflict", old=True)
+    result = update(host, env={"FAKE_COPIER_CONFLICT": "1"})
+    assert result, result.out
+    assert matches(result.out, r"^handoff: 1 path\(s\) hold a conflict between the project's change and the template's \(\.linkml/pyproject\.toml\)"), result.out
+    failing = sidecar(tmp_path / "failing", old=True)
+    result = update(failing, env={"FAKE_COPIER_FAIL": "1"})
+    assert result.rc == 4 and "copier failed (1)" in result.out and "git restore brings back what it changed" in result.out, result.out
+
+
+def test_update_keeps_an_adopted_schemas_lint_recipe_on_the_file(tmp_path):
+    host = sidecar(tmp_path, old=True, adopt="schema/demo.yaml")
+    result = update(host, env={"FAKE_COPIER_TEMPLATE_LINT": "1"})
+    assert result, result.out
+    justfile = read(host / ".linkml" / "justfile")
+    assert "uv run linkml-lint {{source_schema_path}}" in justfile and "linkml-lint {{source_schema_dir}}" not in justfile, justfile
+
+
+def test_update_checks_both_versions_copier_renders(tmp_path, monkeypatch, capsys):
+    """The pinned tag is checked against the pinned commit, and the recorded tag against the commit the skill lists for it."""
+    mod = load_scaffold_module()
+    clone = tmp_path / "template"
+    write(clone / "copier.yml", "_min_copier_version: '9'\n")
+    git = Git(clone)
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-q", "-m", "one")
+    git("tag", "v0.4.2")
+    old = run(["git", "-C", clone, "rev-parse", "HEAD"]).out.strip()
+    write(clone / "copier.yml", "_min_copier_version: '9.4'\n")
+    git("commit", "-q", "-am", "two")
+    git("tag", "v0.5.0")
+    new = run(["git", "-C", clone, "rev-parse", "HEAD"]).out.strip()
+    host = make_host(tmp_path / "host")
+    env = {"LINKML_TEMPLATE_SRC": str(clone), "LINKML_TEMPLATE_SKIP_PIN_CHECK": "0"}
+    assert scaffold(host, env={**env, "LINKML_TEMPLATE_REF": "v0.4.2", "LINKML_TEMPLATE_SHA": old})
+    commit(host)
+    pinned = {"LINKML_TEMPLATE_REF": "v0.5.0", "LINKML_TEMPLATE_SHA": new}
+    # The recorded tag names another commit than the skill lists: refused before copier runs.
+    monkeypatch.setattr(mod, "KNOWN_TAGS", {"v0.4.2": "0" * 40})
+    assert in_process(monkeypatch, mod, "--host", host, "--update", env=pinned) == 2
+    out = capsys.readouterr().out
+    assert f"the tag v0.4.2 in {clone.resolve()} names {old}, not {'0' * 40}, which this skill lists for it" in out and " update --trust" not in out, out
+    assert "_commit: v0.4.2" in read(host / ".linkml" / ".copier-answers.yml")
+    monkeypatch.setattr(mod, "KNOWN_TAGS", {"v0.4.2": old})
+    assert in_process(monkeypatch, mod, "--host", host, "--update", env=pinned) == 0
+    out = capsys.readouterr().out
+    assert f"pin verified: v0.5.0 is {new[:12]} in {clone.resolve()}" in out and f"recorded version verified: v0.4.2 is {old[:12]} in {clone.resolve()}" in out, out
+    assert f"--vcs-ref {new} " in out and "_commit: v0.5.0" in read(host / ".linkml" / ".copier-answers.yml"), out
+
+
+@pytest.mark.slow
+def test_the_real_copier_moves_a_sidecar_from_the_version_before_the_pin(tmp_path):
+    src = template_src()
+    if src is None:
+        pytest.fail("no template clone: set LINKML_TEMPLATE_SRC or clone the pinned tag into .template-cache/linkml-project-copier")
+    for tool in ("uv", "just"):
+        if not have(tool):
+            pytest.fail(f"{tool} not installed")
+    host = make_host(tmp_path)
+    env = {"LINKML_TEMPLATE_SRC": src, "LINKML_TEMPLATE_SKIP_PIN_CHECK": "0"}
+    result = scaffold(host, env={**env, **OLD}, fake=False)
+    assert result, result.out
+    side = host / ".linkml"
+    assert "_commit: v0.4.2" in read(side / ".copier-answers.yml")
+    git = commit(host)
+    ref, sha = pin()
+    result = bash(SCAFFOLD, "--host", str(host), "--update", env=env)
+    assert result, result.out
+    assert matches(result.out, rf"^scaffold: pin verified: {ref} is {sha[:12]} ") and matches(result.out, r"^scaffold: recorded version verified: v0\.4\.2 is b016213464c2 "), result.out
+    assert f"_commit: {ref}" in read(side / ".copier-answers.yml")
+    # What the skill laid down came through: its license copy, its recipes, its settings file and the two lines of mkdocs.yml.
+    assert read(side / "LICENSE") == read(host / "LICENSE")
+    recipes = read(side / "project.justfile")
+    assert "linkml-sidecar: the linkml_schema doorway" in recipes and "linkml-sidecar: the merged schema" in recipes
+    assert (side / "generators.yaml").is_file() and not (side / "config.yaml").exists()
+    assert "site_url: https://acme.github.io/demo/linkml/\n" in read(side / "mkdocs.yml")
+    assert not matches(result.out, r"^handoff: .* hold a conflict"), result.out
+    assert git("status", "--porcelain") != "", "the update changed nothing"
+    for recipe in ("install", "lint", "test"):
+        done = run(["just", "--justfile", side / "justfile", recipe], cwd=host)
+        assert done, f"just {recipe} failed:\n{done.out[-3000:]}"
+    after = bash(SCAFFOLD, "--host", str(host), "--check", env=env)
+    assert matches(after.out, rf"^handoff: template: at the pin \({ref}\)$") and matches(after.out, r"^scaffold: nothing to do"), after.out

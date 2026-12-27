@@ -18,22 +18,31 @@
 # only when it is 3.8 or later. The half needs only the standard library, so
 # its header names no package for a mirror to refuse.
 #
-# Usage: linkml-scaffold.sh [--dry-run] [--host DIR]
+# Usage: linkml-scaffold.sh [--dry-run] [--host DIR] [--layout root|sidecar]
 #                           [--gitignored] [--adopt SCHEMA | --dummy]
 #                           [--pointers-only] [--repair PATH]
-#   --repair generators.yaml moves a finished project's config.yaml to
+#                           [--check] [--update]
+#   --repair restores one missing file the skill owns. For
+#   scripts/linkml-preflight.sh it also replaces a copy an earlier release
+#   wrote, and generators.yaml moves a finished project's config.yaml to
 #   .linkml/generators.yaml; a new sidecar is given that name without asking.
+#   --check says how a finished project differs from what the skill lays
+#   down now, and writes nothing. --update moves a finished project's
+#   template to the pin with copier update, on a committed, unchanged tree.
 #   Facts (environment): PROJ_NAME PROJ_SLUG PROJ_DESC GITHUB_ORG REPO_URL
 #   FULL_NAME EMAIL LICENSE_ID SCHEMA_ID DOCS_URL [COPYRIGHT_YEAR] [TODAY]
+#   No address among them may hold a user name or a password.
 #   With --adopt, PROJ_SLUG and SCHEMA_ID come from the schema file itself.
 #   The template comes from the copy this skill carries when the
 #   schema-sidecar package installed it, and from GitHub otherwise.
-#   Overrides: LINKML_TEMPLATE_SRC (a URL or a local clone), LINKML_COPIER
-#   (the copier command to run instead of uvx), LINKML_TEMPLATE_SKIP_PIN_CHECK=1.
-# Exit: 0 done; 2 usage or a missing tool; 3 refused (a project, a schema or
-#       a file already there stands in the way); 4 copier failed; 5 an
-#       overlay or pointer failed. Nothing but its own staging directory is
-#       ever removed.
+#   Overrides: LINKML_TEMPLATE_SRC (an address git reads, or a clone on disk
+#   outside the repository), LINKML_COPIER (the copier command to run
+#   instead of uvx), LINKML_TEMPLATE_SKIP_PIN_CHECK=1.
+# Exit: 0 done; 2 usage, a bad fact or a missing tool; 3 refused (a project,
+#       a schema, a link or a file already there stands in the way); 4 copier
+#       failed or ran out of time; 5 an overlay or pointer failed; 128 plus
+#       the signal's number when a signal stopped the run. Nothing but its
+#       own staging directory is ever removed.
 [ -n "${BASH_VERSION:-}" ] || { echo "run this with bash: bash ${0##*/} [options]" >&2; exit 2; }
 set -euo pipefail
 

@@ -57,6 +57,17 @@ template expects gets a README that says where the schema is.
 A KTL knowledge bundle in .lokf/ belongs to KTL, which maintains it. Nothing
 here writes there, and a schema inside it is never adopted.
 
+On a finished project, `--check` says how it differs from what this skill
+lays down now and writes nothing, and `--update` has copier move it to the
+pinned template. Copier renders two versions for that, the one the project
+records and the pinned one, so both tags are first seen to name the commits
+listed here and in the driver.
+
+The host is somebody's repository, and its names, links and files are data.
+No line is started by a value read from it, nothing is written through a link
+that leads out of it, and copier is given the pinned commit, so no folder or
+tag of the host's choosing stands in for the template.
+
 Every line it prints starts with `scaffold:`, `handoff:` or `next:`, so a
 skill can read it back. `--dry-run` prints the same lines and writes
 nothing. Python 3.8 or later, standard library only.
@@ -176,9 +187,18 @@ GENERATORS = "generators.yaml"
 GENERATORS_VAR = "LINKML_GENERATORS_CONFIG_YAML"
 # place_schema works these out from SCHEMA_DIR and never reads them from the
 # environment. SCHEMA_FOLDER is the schema's folder from the host root,
-# SCHEMA_FOLDER_WIN the same path for mklink, and SCHEMA_SRC the folder from
-# .linkml/, as LINKML_SCHEMA_SOURCE_DIR names it.
-PLACES = ("SCHEMA_FOLDER", "SCHEMA_FOLDER_WIN", "SCHEMA_SRC")
+# SCHEMA_FOLDER_WIN the same path for mklink, SCHEMA_SRC the folder from
+# .linkml/, as LINKML_SCHEMA_SOURCE_DIR names it, and SCHEMA_FILE the schema
+# file from the host root.
+PLACES = ("SCHEMA_FOLDER", "SCHEMA_FOLDER_WIN", "SCHEMA_SRC", "SCHEMA_FILE")
+# The template's lint recipe names the schema's folder, and linkml-lint then
+# reads every YAML file below it. That suits the folder the template makes.
+# An adopted schema's folder is the host's: it may hold data or a vendored
+# schema, and at the root it is the whole repository. So an adopted schema's
+# recipe names the file, and linkml-lint reads it and the modules it imports.
+# It is the one line of the template's justfile this skill changes.
+LINT_FOLDER = "uv run linkml-lint {{source_schema_dir}}"
+LINT_FILE = "uv run linkml-lint {{source_schema_path}}"
 # The files the skill owns, as (template path, destination inside .linkml/).
 # Each is in the template's `_skip_if_exists`, or outside the template. The
 # dummy schema, its test and its data come from templates/linkml/schema/plain/.
@@ -188,6 +208,43 @@ OWNED = (
     ("linkml/docs/about.md", "docs/about.md"),
     ("scripts/linkml-preflight.sh", "scripts/linkml-preflight.sh"),
 )
+# The preflight's place inside .linkml/, in a sidecar and in a root project.
+PREFLIGHT = "scripts/linkml-preflight.sh"
+# Every copy of the preflight this skill wrote before the current one, as the
+# sha256 of its text with LF line endings. --repair replaces a copy named
+# here. Any other copy that differs is somebody's edit, or a later release's,
+# and stays. A change to the preflight adds the hash of the copy it replaces:
+# tests/test_history.py reads them from git history and names a missing one.
+EARLIER_PREFLIGHTS = frozenset(
+    (
+        "8a97a0132b4e12b7465928e0c635b7d63b55f720b8d8d17867a8fc71c508ba09",
+        "495b7dfb1e23e1ebc57369849eaf1d2598b8268d4b6991b47a93342a910abf90",
+        "79209116a67932a9749bc6a965ce633c777c24522c96721acf60dd717af32c68",
+        "66621d0c82eb3a6d87bdcbb6a037b7254aed4c8ce144e9809d71c1677d784ab0",
+        "8f79dd8f62e3333ea3f8e28e2d77c20bf9f68d2b258dcd17db8e719748acc025",
+        "a1767d8665fd604e985e6b39c9c604c426b633e57c6e33a404458a1def77d50f",
+        "0845ff32050d7661b01f7cf99570d0e231a269c6661cc16d09bfb620ca797139",
+        "5bede47ee76e55206306d01da798b8a077916a6d8f3eb3501402c9d43ade3661",
+        "dd5688c32514ff383f2137fa21082f1b8ec92e5ba2f8991eb06225e9e8da7d2f",
+        "2d8c878fb6bb629a449f1ae039657334514f3f9d939e6cf394bf71ee8c1b09cd",
+        "17edfa125acb6af698b46b4109efa7390f8cf49114ce1b37c6001b6a0e651824",
+        "116af76aa4328df388c72698764c0799800b6aefa78f036643a7394482685c43",
+    )
+)
+# The template's released tags a project may record, and the commit each one
+# named when this list was written. --update has copier render the recorded
+# version once more, to tell the project's own changes from the template's,
+# so that tag is checked against this list first. A new pin moves the old one
+# here, and tests/test_history.py says when it has not.
+KNOWN_TAGS = {
+    "v0.4.0": "64d2cc373dcb56f5dd99b1e17a35bf9146d15d53",
+    "v0.4.1": "5570b6c599b3e9641b3afbc30b2073de8e2fcbc6",
+    "v0.4.2": "b016213464c2b5a5143fec905872f97fa5aadbe5",
+}
+# What a sidecar answers the same every time (templates/answers.yml). An
+# update tells copier again, so a question a newer template asks about one of
+# them is answered as it was at install.
+SIDECAR_ANSWERS = 'existing_license_file: "LICENSE"\nadd_example: false\ngh_action_pypi: false\ngh_action_docs_preview: false\n'
 # How long copier may run, in seconds. A copy takes well under a minute; a run
 # that lasts this long is waiting on something that will not come.
 COPIER_TIMEOUT = 600
@@ -561,25 +618,25 @@ def validate_host(host, facts, layout="sidecar"):
 # ---- the pin ---------------------------------------------------------------
 
 
-def checked_source(given):
-    """LINKML_TEMPLATE_SRC, or the template's own address when it is unset.
+def checked_source(given, named="LINKML_TEMPLATE_SRC"):
+    """A template source someone named, or the template's own address when none was.
 
     Refused when copier would read it as an option, and when it carries a
-    secret, which the answers file would record and git would keep. The
-    value is not printed.
+    secret, which the answers file records and git keeps. The value is not
+    printed.
     """
     if not given:
         return TEMPLATE_SOURCE
     if given.startswith("-") or re.search(r"[\x00-\x1f\x7f]", given):
-        raise Refused(2, "LINKML_TEMPLATE_SRC starts with a dash or holds a control character, so copier would not read it as an address")
+        raise Refused(2, f"{named} starts with a dash or holds a control character, so copier would not read it as an address")
     if re.match(r"^[A-Za-z][A-Za-z0-9+.-]*://", given):
         try:
             parts = urllib.parse.urlsplit(given[4:] if given.startswith("git+") else given)
             secret = parts.password is not None or (parts.username is not None and parts.scheme in ("http", "https"))
         except ValueError:
-            raise Refused(2, "LINKML_TEMPLATE_SRC is not a well-formed address")
+            raise Refused(2, f"{named} is not a well-formed address")
         if secret:
-            raise Refused(2, "LINKML_TEMPLATE_SRC holds a user name or a password, which the answers file would record; use a credential helper, or an address without one")
+            raise Refused(2, f"{named} holds a user name or a password, which the answers file records; use a credential helper, or an address without one")
     return given
 
 
@@ -593,27 +650,28 @@ def template_url(src):
     return src[4:] if src.startswith("git+") else src
 
 
-def local_template(host, src):
+def local_template(base, src):
     """A template source that is a folder on disk, resolved; None for an address git reads.
 
-    A relative path is read from the host, since copier runs there. A folder
-    inside the host is refused: the template would be the repository's own
-    files, rendered with --trust.
+    A relative path is read from the folder copier runs in: the host for a
+    copy, the project for an update. A folder inside the host is refused:
+    the template would be the repository's own files, rendered with --trust.
     """
     if re.match(r"^(gh:|gl:|git[@+]|[A-Za-z][A-Za-z0-9+.-]*://)", src):
         return None
     path = Path(os.path.expanduser(src))
-    path = path if path.is_absolute() else host / path
+    path = path if path.is_absolute() else base / path
     if not path.is_dir():
         return None
     path = path.resolve()
+    host = _host or base
     if path == host or host in path.parents:
-        raise Refused(2, f"LINKML_TEMPLATE_SRC names {path}, a folder inside the repository itself; a template is read from outside it")
+        raise Refused(2, f"the template source names {path}, a folder inside the repository itself; a template is read from outside it")
     return path
 
 
-def shadowed(host, src):
-    """A path inside the host that is named like the template's address, or None.
+def shadowed(base, src):
+    """A path named like the template's address in the folder copier runs in, or None.
 
     Copier looks for its source on disk before it asks the network, from the
     folder it runs in, so a host that holds https:/github.com/... would be
@@ -621,9 +679,47 @@ def shadowed(host, src):
     """
     url = template_url(src)
     for name in (src, url, url + ".git"):
-        if os.path.lexists(os.path.join(str(host), name)):
+        if os.path.lexists(os.path.join(str(base), name)):
             return os.path.normpath(name)
     return None
+
+
+def tag_commit(local, src, ref):
+    """The commit a tag names on a template source, or "" when the source holds no such tag.
+
+    A clone on disk, or a bare repository, is asked directly, and any other
+    address through git ls-remote. None is a plain folder on disk, which has
+    nothing that says what it is.
+    """
+    if local:
+        if (local / ".git").exists():
+            git = ["git", "-C", str(local)]
+        elif (local / "HEAD").is_file() and (local / "objects").is_dir():
+            git = ["git", "--git-dir", str(local)]
+        else:
+            return None
+        try:
+            code, out, err = run_tool(git + ["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], timeout=60)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise Refused(2, f"git could not be run: {exc}")
+        if code != 0 and err.strip():
+            raise Refused(2, f"git could not read {local}: {err.strip()[-300:]}")
+        return out.strip() if code == 0 else ""
+    url = template_url(src)
+    try:
+        code, out, err = run_tool(["git", "ls-remote", "--tags", "--", url, f"refs/tags/{ref}^{{}}", f"refs/tags/{ref}"], timeout=60)
+    except subprocess.TimeoutExpired:
+        raise Refused(2, f"git ls-remote {url} gave no answer in 60 s")
+    except OSError as exc:
+        raise Refused(2, f"git could not be run: {exc}")
+    if code != 0:
+        raise Refused(2, f"git ls-remote {url} failed: {err.strip()}")
+    found = {}
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 2:
+            found[parts[1]] = parts[0]
+    return found.get(f"refs/tags/{ref}^{{}}") or found.get(f"refs/tags/{ref}") or ""
 
 
 def git_object(kind, body):
@@ -706,70 +802,46 @@ def record_source(stage, record, ref):
     say("scaffold", f"answers name {record['source']} at {ref}, as a clone's would; the files came from the carried copy")
 
 
-def check_pin(host, src, ref, sha, skip):
+def check_pin(base, src, ref, sha, skip):
     """Check that the tag still names the pinned commit; return the source and the ref copier is given.
 
-    A source on disk is read from the host, where copier runs, so a relative
+    A source on disk is read from the folder copier runs in, so a relative
     path names the same folder to the check and to copier. Once the check
     passes, copier is given the commit and not the tag. The files it renders
     are then the ones that were read, whatever the source answers for the tag
     a moment later.
     """
-    local = local_template(host, src)
+    local = local_template(base, src)
     if local is None:
-        name = shadowed(host, src)
+        name = shadowed(base, src)
         if name:
             raise Refused(3, f"the repository holds a path named like the template's address ({name}), which copier would read in place of the remote; remove or rename it")
     source = str(local) if local else src
+    where = f"in {local}" if local else f"on {template_url(src)}"
     if skip:
         say("handoff", f"pin check skipped for {source} (asked): copier reads the tag {ref} as the source has it now")
         return source, ref
-    if local:
-        return source, check_local_pin(local, ref, sha)
-    url = template_url(src)
-    try:
-        code, out, err = run_tool(["git", "ls-remote", "--tags", "--", url, f"refs/tags/{ref}^{{}}", f"refs/tags/{ref}"], timeout=60)
-    except subprocess.TimeoutExpired:
-        raise Refused(2, f"git ls-remote {url} gave no answer in 60 s")
-    except OSError as exc:
-        raise Refused(2, f"git could not be run: {exc}")
-    if code != 0:
-        raise Refused(2, f"git ls-remote {url} failed: {err.strip()}")
-    found = {}
-    for line in out.splitlines():
-        parts = line.split()
-        if len(parts) == 2:
-            found[parts[1]] = parts[0]
-    commit = found.get(f"refs/tags/{ref}^{{}}") or found.get(f"refs/tags/{ref}")
+    commit = tag_commit(local, src, ref)
+    if commit is None:
+        say("handoff", f"pin unverified: {local} is not a git clone, so nothing says it is {ref}; copier copies the folder as it is")
+        return source, ref
     if commit != sha:
-        raise Refused(2, f"the tag {ref} on {url} names {commit or 'nothing'}, not the pinned {sha}; the pin moved, or the tag did - read the template before trusting it")
-    say("scaffold", f"pin verified: {ref} is {sha[:12]} on {url}; copier is given the commit")
+        advice = "fetch the clone's tags, or read the template before trusting it" if local else "the pin moved, or the tag did - read the template before trusting it"
+        raise Refused(2, f"the tag {ref} {where} names {commit or 'nothing'}, not the pinned {sha}; {advice}")
+    say("scaffold", f"pin verified: {ref} is {sha[:12]} {where}; copier is given the commit")
     return source, sha
 
 
-def check_local_pin(path, ref, sha):
-    """A template folder on disk: a clone, or a bare repository, must hold the tag on the pinned commit. Returns the ref copier is given.
-
-    A plain folder has nothing that says what it is. Copier copies it as it
-    is, and the hand-off says the pin went unchecked.
-    """
-    if (path / ".git").exists():
-        git = ["git", "-C", str(path)]
-    elif (path / "HEAD").is_file() and (path / "objects").is_dir():
-        git = ["git", "--git-dir", str(path)]
-    else:
-        say("handoff", f"pin unverified: {path} is not a git clone, so nothing says it is {ref}; copier copies the folder as it is")
-        return ref
-    try:
-        code, out, err = run_tool(git + ["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], timeout=60)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise Refused(2, f"git could not be run: {exc}")
-    commit = out.strip() if code == 0 else ""
-    if commit != sha:
-        why = f" (git says: {err.strip()[-300:]})" if err.strip() else ""
-        raise Refused(2, f"the tag {ref} in {path} names {commit or 'nothing'}, not the pinned {sha}{why}; fetch the clone's tags, or read the template before trusting it")
-    say("scaffold", f"pin verified: {ref} is {sha[:12]} in {path}; copier is given the commit")
-    return sha
+def check_recorded(base, src, recorded):
+    """The version a project records must still be the commit KNOWN_TAGS lists for it, since copier update renders that version again."""
+    local = local_template(base, src)
+    where = f"in {local}" if local else f"on {template_url(src)}"
+    commit = tag_commit(local, src, recorded)
+    if commit is None:
+        raise Refused(3, f"the answers record a template folder that is no git clone ({local}); copier cannot update from it")
+    if commit != KNOWN_TAGS[recorded]:
+        raise Refused(2, f"the tag {recorded} {where} names {commit or 'nothing'}, not {KNOWN_TAGS[recorded]}, which this skill lists for it; the tag moved, so read the template before trusting it")
+    say("scaffold", f"recorded version verified: {recorded} is {commit[:12]} {where}")
 
 
 # ---- what the host already holds -------------------------------------------
@@ -789,7 +861,7 @@ def refuse_existing(host):
     if sidecar.is_symlink():
         raise Refused(3, f"{SIDECAR} is a link (to {os.readlink(sidecar)}); the sidecar is a folder of the repository's own, so remove the link first")
     if (sidecar / ".copier-answers.yml").is_file():
-        raise Refused(3, f"{SIDECAR}/ already holds a sidecar; linkml-author works there, and --repair restores one missing file")
+        raise Refused(3, f"{SIDECAR}/ already holds a sidecar; linkml-author works there, --check says how it differs from what this skill lays down now, --update moves its template to the pin, and --repair restores one missing file")
     if sidecar.is_dir():
         held = sorted(p.name for p in sidecar.iterdir())
         shaped = [name for name in held if name in PROJECT_SHAPE or name == PROJECT_CONFIG]
@@ -857,7 +929,7 @@ def tracked_under(host, rel):
 
 
 def adoption(host, given):
-    """The schema file --adopt names, checked: (its folder relative to the host, its slug, its id)."""
+    """The schema file --adopt names, checked: (its folder relative to the host, its slug, its id). The folder of a schema at the host's root is "."."""
     path = Path(given)
     file = (path if path.is_absolute() else host / path).resolve()
     try:
@@ -873,12 +945,6 @@ def adoption(host, given):
             2,
             f"--adopt {given} is inside .lokf/, a KTL knowledge bundle's folder, which KTL maintains; "
             "a LinkML project keeps its own schema outside it",
-        )
-    if len(rel.parts) == 1:
-        raise Refused(
-            2,
-            f"--adopt {given} sits at the host's root: the template lints every YAML file in the schema's folder, so LINKML_SCHEMA_SOURCE_DIR would name the whole repository; "
-            "move the schema into a folder of its own (schema/) first",
         )
     folder = rel.parent.as_posix()
     if re.search(r"[\s\"'`$\\#;&|<>(){}\[\]*?!~]", folder):
@@ -926,6 +992,7 @@ def place_schema(facts):
     facts["SCHEMA_FOLDER"] = folder
     facts["SCHEMA_FOLDER_WIN"] = folder.replace("/", "\\")
     facts["SCHEMA_SRC"] = posixpath.relpath(folder, SIDECAR) if facts.get("SCHEMA_DIR") else f"src/{facts['PROJ_SLUG']}/schema"
+    facts["SCHEMA_FILE"] = posixpath.normpath(f"{folder}/{facts['PROJ_SLUG']}.yaml")
 
 
 # ---- the sidecar -----------------------------------------------------------
@@ -967,11 +1034,13 @@ def outside_readme(text, facts, adopted):
     """The sidecar README for a schema outside it: the tree names the folder the schema lives in, and for an adopted schema a section says so before the removal notes."""
     def tree_line(m):
         entry = f"|-- src/{m.group(1)}/schema/README.md"
-        return entry.ljust(45) + f"# says where the schema is: {facts['SCHEMA_DIR']}/ in the host"
+        return entry.ljust(45) + f"# says where the schema is: {facts['SCHEMA_FILE']} in the host"
 
     text = re.sub(r"^\|-- src/(\S+)/schema/\S+\.yaml\s+# the schema: the one file to edit$", tree_line, text, count=1, flags=re.M)
     if not adopted:
         return text
+    # Without just, an adopted schema is linted by its file, as its lint recipe does.
+    text = text.replace(f"uv run linkml-lint {facts['SCHEMA_SRC']}\n", f"uv run linkml-lint {facts['SCHEMA_SRC']}/{facts['PROJ_SLUG']}.yaml\n", 1)
     # An adopted schema gets no doorway, aside or llms.txt section, so the README drops the doorway section and its removal notes say what was added.
     text = re.sub(r"^## The doorway\n.*?(?=^## )", "", text, count=1, flags=re.M | re.S)
     section = render(read(TEMPLATES / "linkml" / "README-adopted.md"), facts).rstrip("\n") + "\n\n"
@@ -1084,7 +1153,7 @@ def run_copier(host, stage, facts, src, ref, dry, carried=None, commit=None):
 def after_copy(host, stage, facts, ref, dry, adopt):
     if dry:
         plan = f"would check .linkml/.copier-answers.yml, remove nothing, patch mkdocs.yml, rename {TEMPLATE_GENERATORS} to {GENERATORS}"
-        plan += ", point config.public.mk at the adopted schema's folder" if adopt else ", append the doorway recipe"
+        plan += ", point config.public.mk at the adopted schema's folder, make the lint recipe read the schema file" if adopt else ", append the doorway recipe"
         plan += ", append the merged recipe"
         say("scaffold", plan)
         say_inert_handoffs(None)
@@ -1100,7 +1169,10 @@ def after_copy(host, stage, facts, ref, dry, adopt):
             raise Refused(5, f"copier left no {PROJECT_CONFIG}, which names the schema's folder outside the sidecar; the template moved under the pin")
         text = re.sub(r"^LINKML_SCHEMA_SOURCE_DIR=.*$", lambda _m: f'LINKML_SCHEMA_SOURCE_DIR="{source_dir}"', read(mk), count=1, flags=re.M)
         write(mk, text, dry)
-        say("handoff", f"adopted {facts['SCHEMA_DIR']}/{facts['PROJ_SLUG']}.yaml: {PROJECT_CONFIG} names its folder (LINKML_SCHEMA_SOURCE_DIR={source_dir}); the file was not moved, linked or changed")
+        say("handoff", f"adopted {facts['SCHEMA_FILE']}: {PROJECT_CONFIG} names its folder (LINKML_SCHEMA_SOURCE_DIR={source_dir}); the file was not moved, linked or changed")
+        reason = lint_the_file(stage, dry)
+        if reason:
+            raise Refused(5, f"{reason}; the template moved under the pin")
     else:
         append_doorway_recipe(stage, facts, dry)
     append_merged_recipe(stage, facts, dry)
@@ -1136,6 +1208,24 @@ def patch_mkdocs(stage, facts, dry):
         text = re.sub(r"^site_url:.*$", lambda _m: f"site_url: {facts['DOCS_URL']}", text, count=1, flags=re.M)
         text = re.sub(r"^repo_url:.*$", lambda _m: f"repo_url: {facts['REPO_URL']}", text, count=1, flags=re.M)
         write(mkdocs, text, dry)
+
+
+def lint_the_file(project, dry):
+    """Make the project's lint recipe read the schema file (LINT_FILE) where the template's reads its folder (LINT_FOLDER).
+
+    Returns why it could not, or None once the recipe names the file.
+    """
+    justfile = project / "justfile"
+    if not justfile.is_file():
+        return f"there is no {shown(justfile)}"
+    text = read(justfile)
+    if LINT_FILE in text:
+        say("scaffold", f"{shown(justfile)} already lints the schema file")
+        return None
+    if text.count(LINT_FOLDER) != 1:
+        return f"{shown(justfile)} does not hold the line `{LINT_FOLDER}` once, so its lint recipe is not the one this skill knows"
+    write(justfile, text.replace(LINT_FOLDER, LINT_FILE), dry)
+    return None
 
 
 def move_generators(host, project, dest, value, dry):
@@ -1540,7 +1630,7 @@ def gitignore_lines(host, dry, with_doorway=True):
 def pointers(host, facts, gitignored, dry, adopted=False):
     """The root pointers; an adopted schema is already visible where it is, so it gets none of the three."""
     if adopted:
-        say("handoff", f"no README aside, llms.txt section or {DOORWAY} doorway: the schema is already visible at {facts['SCHEMA_DIR']}/; mention {SIDECAR}/'s recipes where the host documents the schema")
+        say("handoff", f"no README aside, llms.txt section or {DOORWAY} doorway: the schema is already visible at {facts['SCHEMA_FILE']}; mention {SIDECAR}/'s recipes where the host documents the schema")
     else:
         readme_aside(host, facts, dry)
         llms_pointer(host, facts, dry)
@@ -1553,26 +1643,77 @@ def pointers(host, facts, gitignored, dry, adopted=False):
 def adoption_handoff(host, facts):
     """What an adopted schema's sidecar still needs from a person."""
     say("handoff", f"no example data was laid down: add one valid example per class under {SIDECAR}/tests/data/valid/ (and counter-examples under invalid/)")
-    say("handoff", f"Step 5's workflow runs on {SIDECAR}/** only; add \"{facts['SCHEMA_DIR']}/**\" to both paths lists of .github/workflows/linkml-sidecar.yaml so a schema edit runs the gate")
-    say("handoff", f"just lint lints every YAML file in {facts['SCHEMA_DIR']}/, so a data file or a vendored schema there fails it; keep the folder to the schema's own modules")
+    # At the root the schema's folder is the repository, so the workflow is told the files, not a folder.
+    paths = f"\"{facts['SCHEMA_FILE']}\" and each module it imports" if facts["SCHEMA_DIR"] == "." else f"\"{facts['SCHEMA_DIR']}/**\""
+    say("handoff", f"Step 5's workflow runs on {SIDECAR}/** only; add {paths} to both paths lists of .github/workflows/linkml-sidecar.yaml so a schema edit runs the gate")
+    say("handoff", f"just lint reads {facts['SCHEMA_FILE']} and the modules it imports: the lint line of {SIDECAR}/justfile names the file, where the template's names the folder, so a schema file that nothing imports is not linted")
 
 
 # ---- repair ----------------------------------------------------------------
 
 
-def repair(host, facts, target, dry):
+def owned_path(host, target):
+    """A --repair argument as a path inside .linkml/, whether it was given from there, from the host's root, or in full."""
     rel = target.replace("\\", "/")
     if os.path.isabs(rel):
         rel = os.path.relpath(rel, host).replace("\\", "/")
     rel = os.path.normpath(rel).replace("\\", "/")
-    if rel.startswith(SIDECAR + "/"):
-        rel = rel[len(SIDECAR) + 1 :]
+    return rel[len(SIDECAR) + 1 :] if rel.startswith(SIDECAR + "/") else rel
+
+
+def text_hash(data):
+    """The sha256 of a text file's bytes with LF line endings."""
+    return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
+
+
+def preflight_state(host):
+    """The host's copy of the preflight against this skill's: missing, current, earlier (a copy an earlier release wrote) or other."""
+    path = host / SIDECAR / PREFLIGHT
+    if not path.is_file():
+        return "missing"
+    found = text_hash(path.read_bytes())
+    if found == text_hash((TEMPLATES / PREFLIGHT).read_bytes()):
+        return "current"
+    return "earlier" if found in EARLIER_PREFLIGHTS else "other"
+
+
+def repair_preflight(host, dry):
+    """--repair scripts/linkml-preflight.sh, in a sidecar or a root project: write a missing copy, and replace one an earlier release of this skill wrote.
+
+    Any other copy that differs is somebody's edit, or a later release's, and
+    is refused as every edited file is.
+    """
+    if not (host / SIDECAR / ".copier-answers.yml").is_file() and not linkml_project(host):
+        raise Refused(3, f"no sidecar and no LinkML schema project at {host}; --host names the project's directory")
+    path = host / SIDECAR / PREFLIGHT
+    reason = unsafe(path)
+    if reason:
+        raise Refused(3, f"{reason}; --repair writes nothing through a link, so remove the link first")
+    state = preflight_state(host)
+    if state == "current":
+        say("scaffold", f"{shown(path)} is as this skill writes it; nothing to do")
+        return
+    if state == "other":
+        raise Refused(3, f"{shown(path)} is neither this skill's copy nor one an earlier release wrote: an edit, or a later release's copy; move it aside first, or run the newer skill")
+    if state == "earlier":
+        say("scaffold", f"{shown(path)} is a copy an earlier release of this skill wrote; this skill's replaces it")
+    write(path, read(TEMPLATES / PREFLIGHT), dry, 0o755)
+
+
+def repair(host, facts, target, dry):
+    rel = owned_path(host, target)
     slug = facts["PROJ_SLUG"]
     adopted = is_adopted(facts)
     if rel == "project.justfile":
         if not adopted:
             append_doorway_recipe(host / SIDECAR, facts, dry)
         append_merged_recipe(host / SIDECAR, facts, dry)
+        return
+    if rel == "justfile" and adopted:
+        # The one line of the template's justfile this skill changes, for a sidecar an earlier release laid, or after an update brought the template's line back.
+        reason = lint_the_file(host / SIDECAR, dry)
+        if reason:
+            raise Refused(3, f"{reason}; nothing was changed")
         return
     for template, dest in OWNED:
         if dest == rel:
@@ -1603,17 +1744,258 @@ def repair(host, facts, target, dry):
         else:
             preseed_license_only(host, facts, dry)
         return
-    raise Refused(2, f"{target} is not a file this skill owns (the preflight, README.md, docs/index.md, docs/about.md, LICENSE, the dummy schema and its tests, project.justfile's doorway and merged recipes, or {GENERATORS}, which moves {TEMPLATE_GENERATORS}); a template-owned file comes back from git history (git restore)")
+    raise Refused(2, f"{target} is not a file this skill owns (the preflight, README.md, docs/index.md, docs/about.md, LICENSE, the dummy schema and its tests, project.justfile's doorway and merged recipes, an adopted schema's lint line in justfile, or {GENERATORS}, which moves {TEMPLATE_GENERATORS}); a template-owned file comes back from git history (git restore)")
 
 
 def preseed_license_only(host, facts, dry):
-    source = host_license(host)
+    source = license_source(host)
     if source:
         say("scaffold", f"{'would copy' if dry else 'copy'} {source.name} to {SIDECAR}/LICENSE")
         if not dry:
             shutil.copyfile(source, host / SIDECAR / "LICENSE")
     else:
         write(host / SIDECAR / "LICENSE", render(read(TEMPLATES / "linkml" / "LICENSE.missing"), facts), dry)
+
+
+# ---- check and update ------------------------------------------------------
+
+
+def finished(host):
+    """The finished project a run works on: (its folder, "sidecar" or "root")."""
+    if (host / SIDECAR / ".copier-answers.yml").is_file():
+        return host / SIDECAR, "sidecar"
+    answers = host / ".copier-answers.yml"
+    if answers.is_file() and (PROJECT_TEMPLATE in answers_value(answers, "_src_path") or (host / PROJECT_CONFIG).is_file()):
+        return host, "root"
+    if linkml_project(host):
+        raise Refused(3, f"{host} holds a LinkML project that copier did not make (no .copier-answers.yml), so it records no template version to check or update")
+    raise Refused(3, f"no sidecar and no schema project at the root of {host}; --host names the repository")
+
+
+def sidecar_facts(host, ref):
+    """What a finished sidecar records, with its places worked out. The layout linkml-sidecar 0.5.0 left, with the schema in .lokf/, is refused."""
+    facts = facts_from_sidecar(host, ref)
+    validate_light(facts)
+    if facts.get("SCHEMA_DIR", "").startswith(".lokf/"):
+        raise Refused(
+            2,
+            f"the sidecar's schema is in {facts['SCHEMA_DIR']}/, as linkml-sidecar 0.5.0 laid it out; a LinkML project keeps its schema in "
+            f"{SIDECAR}/src/{facts['PROJ_SLUG']}/schema/, outside the KTL bundle, so move it back first (references/layouts.md)",
+        )
+    place_schema(facts)
+    return facts
+
+
+def version_of(tag):
+    m = re.match(r"^v?(\d+)\.(\d+)\.(\d+)$", tag or "")
+    return tuple(int(n) for n in m.groups()) if m else None
+
+
+def template_state(recorded, ref):
+    """Where the template version a project records stands against the pin: at, behind, ahead, or unknown when either is no released version."""
+    if recorded == ref:
+        return "at"
+    have, want = version_of(recorded), version_of(ref)
+    if have is None or want is None:
+        return "unknown"
+    return "behind" if have < want else "ahead" if have > want else "at"
+
+
+def check(host, ref):
+    """--check: say how a finished project differs from what this skill lays down now. Nothing is written.
+
+    Each fact is a hand-off line, and each thing this skill can put right is
+    a next line with the option that does it.
+    """
+    project, kind = finished(host)
+    facts = sidecar_facts(host, ref) if kind == "sidecar" else None
+    where = f"the sidecar in {SIDECAR}/" if kind == "sidecar" else "the project at the root"
+    say("scaffold", f"checking {where} against this skill, which pins the template at {ref}; nothing is written")
+    todo = []
+    recorded = answers_value(project / ".copier-answers.yml", "_commit")
+    state = template_state(recorded, ref)
+    if state == "at":
+        say("handoff", f"template: at the pin ({ref})")
+    elif state == "behind" and recorded in KNOWN_TAGS:
+        say("handoff", f"template: {recorded}, behind the pin ({ref})")
+        todo.append("--update")
+    elif state == "behind":
+        say("handoff", f"template: {recorded}, behind the pin ({ref}); this skill lists no commit for that version, so --update refuses it. just update is the template's own way, and nothing checks the tag it moves to")
+    elif state == "ahead":
+        say("handoff", f"template: {recorded}, ahead of the pin ({ref}); this skill has not read that version, and a newer release of it may pin it")
+    else:
+        say("handoff", f"template: the answers record {recorded or 'no version'}, which is no released tag, so nothing says where it stands against {ref}")
+    pre = preflight_state(host)
+    if pre == "current":
+        say("handoff", f"preflight: {SIDECAR}/{PREFLIGHT} is this skill's copy")
+    elif pre == "other":
+        say("handoff", f"preflight: {SIDECAR}/{PREFLIGHT} is neither this skill's copy nor one an earlier release wrote (an edit, or a later release's); --repair leaves it alone")
+    else:
+        say("handoff", f"preflight: {SIDECAR}/{PREFLIGHT} is {'missing' if pre == 'missing' else 'a copy an earlier release of this skill wrote'}")
+        todo.append(f"--repair {PREFLIGHT}")
+    if (project / TEMPLATE_GENERATORS).is_file() and mk_value(project / PROJECT_CONFIG, GENERATORS_VAR) == TEMPLATE_GENERATORS:
+        say("handoff", f"generators: the settings are still in {TEMPLATE_GENERATORS}; --repair {GENERATORS} moves them to {SIDECAR}/{GENERATORS}, once a person agrees")
+    elif (project / TEMPLATE_GENERATORS).is_file():
+        say("handoff", f"generators: a {TEMPLATE_GENERATORS} sits beside the {GENERATORS} the recipes read; compare the two, then delete it")
+    if kind == "sidecar":
+        todo += check_sidecar(host, project, facts)
+    for option in todo:
+        say("next", f"linkml-scaffold.sh {option}")
+    if not todo:
+        say("scaffold", "nothing to do: this skill would write nothing here")
+
+
+def check_sidecar(host, project, facts):
+    """The part of --check only a sidecar has: the files this skill lays down there. Returns the options that put right what it found."""
+    slug = facts["PROJ_SLUG"]
+    adopted = is_adopted(facts)
+    todo = []
+    wanted = [dest for _, dest in OWNED if dest != PREFLIGHT] + ["LICENSE", "tests/test_data.py"]
+    wanted.append(f"src/{slug}/schema/README.md" if adopted else f"src/{slug}/schema/{slug}.yaml")
+    missing = [rel for rel in wanted if not (project / rel).is_file()]
+    if missing:
+        say("handoff", f"missing: {', '.join(missing)}")
+        todo += [f"--repair {rel}" for rel in missing]
+    source = host_license(host)
+    ours = project / "LICENSE"
+    if source and ours.is_file() and ours.read_bytes().replace(b"\r\n", b"\n") != source.read_bytes().replace(b"\r\n", b"\n"):
+        say("handoff", f"license: {SIDECAR}/LICENSE differs from the host's {source.name}; delete it and --repair LICENSE copies the host's again")
+    recipes = read(project / "project.justfile") if (project / "project.justfile").is_file() else ""
+    lacking = [name for marker, name in ((MARKER, "doorway"), (MERGED_MARKER, "merged")) if marker not in recipes and not (adopted and name == "doorway")]
+    if lacking:
+        say("handoff", f"recipes: project.justfile lacks the {' and the '.join(lacking)} recipe")
+        todo.append("--repair project.justfile")
+    justfile = read(project / "justfile") if (project / "justfile").is_file() else ""
+    if adopted and LINT_FOLDER in justfile:
+        say("handoff", f"lint: the lint line of {SIDECAR}/justfile names the schema's folder, so just lint reads every YAML file below {facts['SCHEMA_FOLDER']}/")
+        todo.append("--repair justfile")
+    return todo
+
+
+def changed_paths(host, rel):
+    """The paths under rel, from the host, that differ from what is committed, or that git does not track and does not ignore."""
+    paths = set()
+    for cmd in (["diff", "--name-only", "--relative", "-z", "HEAD", "--", rel], ["ls-files", "-z", "--others", "--exclude-standard", "--", rel]):
+        code, out, _err = run_tool(["git", "-C", str(host)] + cmd, timeout=60)
+        if code == 0:
+            paths.update(path for path in out.split("\0") if path)
+    return sorted(paths)
+
+
+def update(host, given, ref, sha, dry, skip):
+    """--update: move a finished project's template to the pin with copier update.
+
+    Copier renders the recorded version and the pinned one, and carries the
+    project's own changes from the first to the second. Both are checked
+    first: the pinned tag against the pinned commit, and the recorded tag
+    against the commit this skill lists for it. Copier wants the project
+    committed and unchanged, and so does a person who is to read the diff.
+    """
+    project, kind = finished(host)
+    where = f"{SIDECAR}/" if kind == "sidecar" else "the root"
+    rel = SIDECAR if kind == "sidecar" else "."
+    answers = project / ".copier-answers.yml"
+    recorded = answers_value(answers, "_commit")
+    state = template_state(recorded, ref)
+    if state == "at":
+        say("scaffold", f"nothing to do: the template in {where} is at the pin ({ref}); --check says what else this skill would put right")
+        return
+    if state == "ahead":
+        raise Refused(3, f"the answers record {recorded}, ahead of this skill's pin ({ref}); copier does not move a project back, and a newer release of this skill may pin that version")
+    if state == "unknown" or recorded not in KNOWN_TAGS:
+        raise Refused(
+            3,
+            f"the answers record {recorded or 'no version'}, and this skill lists no commit for it, so it cannot check what copier would render again; "
+            "just update is the template's own way, and nothing checks the tag it moves to",
+        )
+    facts = sidecar_facts(host, ref) if kind == "sidecar" else None
+    if git_top(host) is None:
+        raise Refused(3, f"{host} is in no git repository, and copier update tells the project's changes from the template's by what is committed")
+    code, out, _err = run_tool(["git", "-C", str(host), "ls-tree", "--name-only", "HEAD", "--", posixpath.normpath(f"{rel}/.copier-answers.yml")], timeout=60)
+    if code != 0 or not out.strip():
+        raise Refused(3, f"the project in {where} is not in git (ignored, or not yet committed), so copier has nothing to tell its changes from the template's by; commit it first")
+    dirty = changed_paths(host, rel)
+    if dirty:
+        more = ", ..." if len(dirty) > 5 else ""
+        raise Refused(3, f"{len(dirty)} path(s) under {where} differ from what is committed ({', '.join(dirty[:5])}{more}); commit or stash them first, so the update's diff holds nothing else")
+    src = answers_value(answers, "_src_path")
+    if not src:
+        raise Refused(3, f"{where}.copier-answers.yml records no _src_path, so copier has no template to read")
+    src = checked_source(src, named="the _src_path the answers record")
+    if given and given != src:
+        say("handoff", f"LINKML_TEMPLATE_SRC is not used by --update: copier reads the template from the address the answers record ({src})")
+    say("scaffold", f"update {where} from {recorded} to {ref}; template {src}")
+    _source, commit = check_pin(project, src, ref, sha, skip)
+    if not skip:
+        check_recorded(project, src, recorded)
+    data = ["--data-file", "ANSWERS"] if kind == "sidecar" else []
+    cmd = copier_command() + ["update", "--trust", "--defaults", "--vcs-ref", commit, *data, "--quiet"]
+    say("scaffold", f"{'would run' if dry else 'run'} in {project}: {' '.join(shlex.quote(c) for c in cmd)}")
+    if dry:
+        return
+    answers_path = None
+    if data:
+        with tempfile.NamedTemporaryFile("w", suffix=".yml", prefix="linkml-answers-", delete=False, encoding="utf-8") as handle:
+            handle.write(SIDECAR_ANSWERS)
+            answers_path = handle.name
+        cmd[cmd.index("ANSWERS")] = answers_path
+    try:
+        try:
+            code, out, err = run_tool(cmd, cwd=str(project), timeout=COPIER_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise Refused(4, f"copier ran for {COPIER_TIMEOUT} s and was stopped; what it had written stays, and git restore brings the project back")
+        except OSError as exc:
+            raise Refused(2, f"copier could not be run ({cmd[0]}: {exc.strerror or exc}); install uv, or point LINKML_COPIER at a copier that runs")
+    finally:
+        if answers_path:
+            os.unlink(answers_path)
+    if code != 0:
+        raise Refused(4, f"copier failed ({code}): {(err or out).strip()[-2000:]}; git restore brings back what it changed")
+    for line in (out + err).splitlines():
+        if line.strip():
+            say("scaffold", f"copier: {line.rstrip()}")
+    after_update(host, project, kind, facts, recorded, ref)
+
+
+def after_update(host, project, kind, facts, recorded, ref):
+    """Put right what an update takes from this skill's own files, and say what is left for a person."""
+    where = f"{SIDECAR}/" if kind == "sidecar" else "the root"
+    rel = SIDECAR if kind == "sidecar" else "."
+    now = answers_value(project / ".copier-answers.yml", "_commit")
+    if now != ref:
+        say("handoff", f"copier recorded _commit: {now or 'nothing'}, not {ref}; read {where}.copier-answers.yml before going on")
+    if kind == "sidecar":
+        if not (project / "LICENSE").exists():
+            # The template writes no LICENSE once the answers name an existing license file, so copier removes the one it wrote before.
+            say("scaffold", f"copier removed {SIDECAR}/LICENSE: the pinned template writes none beside a license file the answers name; the host's is copied again")
+            preseed_license_only(host, facts, False)
+        justfile = project / "justfile"
+        if is_adopted(facts) and justfile.is_file() and LINT_FOLDER in read(justfile):
+            reason = lint_the_file(project, False)
+            if reason:
+                say("handoff", f"the lint recipe reads the schema's folder again: {reason}")
+    if preflight_state(host) in ("missing", "earlier"):
+        repair_preflight(host, False)
+    if (project / TEMPLATE_GENERATORS).is_file() and (host / SIDECAR / GENERATORS).is_file():
+        say("handoff", f"copier brought {TEMPLATE_GENERATORS} back beside the {GENERATORS} the recipes read: carry over what the template changed, then delete it")
+    changed = changed_paths(host, rel)
+    unresolved = []
+    for path in changed:
+        file = host / path
+        if path.endswith(".rej"):
+            unresolved.append(path)
+        elif file.is_file() and not file.is_symlink():
+            with open(file, "rb") as handle:
+                if b"\n<<<<<<< " in b"\n" + handle.read(1048576):
+                    unresolved.append(path)
+    say("handoff", f"the template in {where} moved from {recorded} to {ref}: {len(changed)} path(s) changed, and nothing is committed")
+    if unresolved:
+        more = ", ..." if len(unresolved) > 8 else ""
+        say("handoff", f"{len(unresolved)} path(s) hold a conflict between the project's change and the template's ({', '.join(unresolved[:8])}{more}); resolve each before the gate")
+    say("handoff", "--update moves the template only; uv lock --upgrade-package linkml-runtime --upgrade-package linkml, run in the project, moves linkml itself, as the template's own update recipe does")
+    recipes = f"just --justfile {SIDECAR}/justfile" if kind == "sidecar" else "just"
+    say("next", f"{recipes} install && {recipes} lint && {recipes} test")
+    say("next", f"git diff -- {rel}   # read it, then commit it with uv.lock and .copier-answers.yml")
 
 
 # ---- main ------------------------------------------------------------------
@@ -1632,7 +2014,9 @@ def main(argv=None):
     parser.add_argument("--dry-run", action="store_true", help="print every action; write nothing")
     parser.add_argument("--gitignored", action="store_true", help="the host keeps .linkml/ out of git: add it and the doorway to .gitignore")
     parser.add_argument("--pointers-only", action="store_true", help="re-add the root pointers to a finished sidecar")
-    parser.add_argument("--repair", metavar="PATH", help="restore one missing skill-owned file of a finished sidecar; generators.yaml moves a finished project's config.yaml there")
+    parser.add_argument("--repair", metavar="PATH", help="restore one missing skill-owned file of a finished sidecar; scripts/linkml-preflight.sh also replaces a copy an earlier release wrote, and generators.yaml moves a finished project's config.yaml there")
+    parser.add_argument("--check", action="store_true", help="say how a finished project differs from what this skill lays down now; write nothing")
+    parser.add_argument("--update", action="store_true", help="move a finished project's template to this skill's pin with copier update, on a committed, unchanged tree")
     schema = parser.add_mutually_exclusive_group()
     schema.add_argument("--adopt", metavar="SCHEMA", help="give the schema file the host already holds the toolchain, instead of laying the dummy")
     schema.add_argument("--dummy", action="store_true", help="lay the dummy schema although the host holds a schema")
@@ -1659,25 +2043,30 @@ def main(argv=None):
         say("scaffold", "failed (2): LINKML_TEMPLATE_REF must be a tag's name and LINKML_TEMPLATE_SHA a full commit id, in lower-case hexadecimal")
         return 2
     dry = args.dry_run
+    skip = os.environ.get("LINKML_TEMPLATE_SKIP_PIN_CHECK") == "1"
+    if (args.check or args.update) and (args.check and args.update or args.repair or args.pointers_only or args.adopt or args.dummy or args.gitignored or args.layout != "auto"):
+        say("scaffold", "failed (2): --check and --update each run alone, with --host and --dry-run at most")
+        return 2
     stage = None
     try:
-        if args.repair and os.path.normpath(args.repair).replace("\\", "/") in (GENERATORS, f"{SIDECAR}/{GENERATORS}"):
+        if args.check:
+            check(host, ref)
+            return 0
+        if args.update:
+            update(host, given, ref, sha, dry, skip)
+            return 0
+        if args.repair and owned_path(host, args.repair) == GENERATORS:
             repair_generators(host, dry)
+            return 0
+        if args.repair and owned_path(host, args.repair) == PREFLIGHT:
+            repair_preflight(host, dry)
             return 0
         if args.pointers_only or args.repair:
             if not (host / SIDECAR / ".copier-answers.yml").is_file():
                 if linkml_project(host):
-                    raise Refused(3, f"{host} is a schema project at its root, not a sidecar; its files come back from its history")
+                    raise Refused(3, f"{host} is a schema project at its root, not a sidecar; its files come back from its history, but for {PREFLIGHT} and {GENERATORS}, which --repair handles there too")
                 raise Refused(3, f"no finished sidecar under {host} to work on")
-            facts = facts_from_sidecar(host, ref)
-            validate_light(facts)
-            if facts.get("SCHEMA_DIR", "").startswith(".lokf/"):
-                raise Refused(
-                    2,
-                    f"the sidecar's schema is in {facts['SCHEMA_DIR']}/, as linkml-sidecar 0.5.0 laid it out; a LinkML project keeps its schema in "
-                    f"{SIDECAR}/src/{facts['PROJ_SLUG']}/schema/, outside the KTL bundle, so move it back first (references/layouts.md)",
-                )
-            place_schema(facts)
+            facts = sidecar_facts(host, ref)
             if args.repair:
                 repair(host, facts, args.repair, dry)
             else:
@@ -1736,7 +2125,7 @@ def main(argv=None):
         if carried:
             say("scaffold", f"pin verified offline: the carried template is {ref} ({sha[:12]}), tree {carried['tree'][:12]}")
         else:
-            src, commit = check_pin(host, src, ref, sha, os.environ.get("LINKML_TEMPLATE_SKIP_PIN_CHECK") == "1")
+            src, commit = check_pin(host, src, ref, sha, skip)
         _label = SIDECAR if layout == "sidecar" else ""
         if dry:
             stage = host / SIDECAR if layout == "sidecar" else host

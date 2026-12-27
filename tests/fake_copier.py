@@ -16,11 +16,19 @@ not leave alone is caught here and not first on a real host. Under --quiet
 the real copier prints nothing, and neither does this. It does not apply the
 template's answer validators or write the files the scaffold never reads.
 
+It also takes `update --trust --defaults --vcs-ref REF [--data-file FILE]
+--quiet`, run in the project's folder. It records the new version and does
+what the real copier was seen to do to a sidecar from v0.4.2 to v0.5.0: it
+adds a recipe to the justfile, and it removes LICENSE once the answers name
+an existing license file, since the newer template writes none then.
+
 FAKE_COPIER_FAIL=1 makes it exit 1 after writing nothing, and
 FAKE_COPIER_GIT=1 makes it leave a `.git` directory behind, as `just setup`
 would, so the scaffold's refusals can be tested. FAKE_COPIER_HANG=<file>
 makes it start a child process, write both process ids to the file and then
-wait, as a copier does whose network never answers.
+wait, as a copier does whose network never answers. On an update,
+FAKE_COPIER_CONFLICT=1 leaves a conflict in pyproject.toml, and
+FAKE_COPIER_TEMPLATE_LINT=1 puts the template's own lint line back.
 """
 
 import json
@@ -47,8 +55,9 @@ _default:
 install:
     @echo "fake install"
 
+# The template's own lint line, echoed: the scaffold changes it for an adopted schema.
 lint:
-    @echo "fake lint {{source_schema_dir}}"
+    @echo uv run linkml-lint {{source_schema_dir}}
 
 test:
     @echo "fake test {{schema_name}}"
@@ -120,10 +129,41 @@ def parse_answers(path):
     return answers
 
 
+def recorded(ref):
+    """What copier records for a ref: given a commit id, the tag that names the commit."""
+    if ref and re.fullmatch(r"[0-9a-f]{40}", ref):
+        return os.environ.get("LINKML_TEMPLATE_REF", ref)
+    return ref
+
+
+def update(args):
+    ref = recorded(args[args.index("--vcs-ref") + 1])
+    answers = Path(".copier-answers.yml")
+    if not answers.is_file():
+        print("fake copier: no .copier-answers.yml in this folder", file=sys.stderr)
+        return 1
+    lines = [f"_commit: {ref}" if line.startswith("_commit:") else line for line in answers.read_text(encoding="utf-8").splitlines()]
+    answers.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    data = parse_answers(args[args.index("--data-file") + 1]) if "--data-file" in args else {}
+    if data.get("existing_license_file") and Path("LICENSE").is_file():
+        Path("LICENSE").unlink()
+    justfile = Path("justfile")
+    text = justfile.read_text(encoding="utf-8")
+    if os.environ.get("FAKE_COPIER_TEMPLATE_LINT") == "1":
+        text = text.replace("{{source_schema_path}}\n", "{{source_schema_dir}}\n", 1)
+    justfile.write_text(text + "\n# A recipe the newer template added.\nnewer:\n    @echo newer\n", encoding="utf-8")
+    if os.environ.get("FAKE_COPIER_CONFLICT") == "1":
+        with open("pyproject.toml", "a", encoding="utf-8") as handle:
+            handle.write("<<<<<<< before updating\nmine = true\n=======\ntheirs = true\n>>>>>>> after updating\n")
+    return 0
+
+
 def main(argv):
     if os.environ.get("FAKE_COPIER_FAIL") == "1":
         print("fake copier: failing as asked", file=sys.stderr)
         return 1
+    if argv and argv[0] == "update":
+        return update(argv[1:])
     if os.environ.get("FAKE_COPIER_HANG"):
         child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
         Path(os.environ["FAKE_COPIER_HANG"]).write_text(f"{os.getpid()} {child.pid}\n", encoding="utf-8")
@@ -135,9 +175,7 @@ def main(argv):
     # A template folder with no git, as the package carries, comes with no
     # --vcs-ref, and copier then records the folder and no commit. Given a
     # commit id, copier records the tag that names the commit.
-    ref = args[args.index("--vcs-ref") + 1] if "--vcs-ref" in args else None
-    if ref and re.fullmatch(r"[0-9a-f]{40}", ref):
-        ref = os.environ.get("LINKML_TEMPLATE_REF", ref)
+    ref = recorded(args[args.index("--vcs-ref") + 1]) if "--vcs-ref" in args else None
     answers_file = args[args.index("--data-file") + 1]
     positional = [a for i, a in enumerate(args) if not a.startswith("--") and args[i - 1] not in ("--vcs-ref", "--data-file")]
     src, dst = positional[-2], Path(positional[-1])

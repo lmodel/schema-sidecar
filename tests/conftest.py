@@ -234,6 +234,7 @@ def _isolated_environment(tmp_path_factory):
     for name in (
         "LINKML_COPIER", "LINKML_TEMPLATE_REF", "LINKML_TEMPLATE_SHA", "LINKML_TEMPLATE_SKIP_PIN_CHECK",
         "LINKML_MODE", "BASE_IRI", "COPYRIGHT_YEAR", "TODAY", "FAKE_COPIER_FAIL", "FAKE_COPIER_GIT", "GIT_DIR", "GIT_WORK_TREE",
+        "FAKE_COPIER_HANG", "FAKE_COPIER_CONFLICT", "FAKE_COPIER_TEMPLATE_LINT", "SCHEMA_DIR", "TEMPLATE_REF",
     ):
         patch.delenv(name, raising=False)
     yield
