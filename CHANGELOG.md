@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - **The sidecar copies and the skills pin are at Knowledge Trust Ladder [v0.73.0](https://github.com/noelmcloughlin/knowledge-trust-ladder/compare/v0.71.0...v0.73.0), which mends the failing daily sync and brings the new website style.**
 - **The sidecar copies and the skills pin are at Knowledge Trust Ladder [v0.80.0](https://github.com/noelmcloughlin/knowledge-trust-ladder/compare/v0.73.0...v0.80.0).**
+- **The `schema-sidecar` package, the scaffold and the preflight ask for Python 3.11 or later.** With an older default Python, run `uvx schema-sidecar@latest`, which fetches a newer one.
 
 ## [0.7.1] - 2026-12-01
 

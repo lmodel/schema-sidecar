@@ -13,7 +13,7 @@ import re
 
 import pytest
 
-from conftest import FACTS, SCAFFOLD, TEMPLATES, Git, add_lokf, bash, have, make_host, matches, pin, read, run, scaffold, template_src, tokens_left, tree, write
+from conftest import FACTS, OLDEST_PYTHON, SCAFFOLD, TEMPLATES, Git, add_lokf, bash, have, make_host, matches, pin, read, run, scaffold, template_src, tokens_left, tree, write
 
 MARKER = "linkml-sidecar: the linkml_schema doorway"
 OURS = "_commit: v0.5.0\n_src_path: gh:linkml/linkml-project-copier\n"
@@ -562,9 +562,12 @@ def test_pointers_only_refuses_a_sidecar_that_records_no_slug(tmp_path):
     assert not (host / "linkml_schema").is_symlink()
 
 
-def test_the_scaffold_runs_on_python_3_8_syntax_and_library():
-    """Path.write_text(newline=) is 3.10; the scaffold promises 3.8."""
-    assert "write_text(" not in read(SCAFFOLD.with_suffix(".py")).split("def write(", 1)[1].split("\ndef ", 1)[0]
+@pytest.mark.skipif(not have("uv"), reason="uv is not installed")
+def test_the_scaffold_runs_on_the_oldest_python_it_claims(tmp_path):
+    """The driver runs the Python half through uv, on the Python UV_PYTHON names."""
+    host = make_host(tmp_path)
+    result = scaffold(host, env={"UV_PYTHON": OLDEST_PYTHON})
+    assert result and (host / ".linkml" / "generators.yaml").is_file(), result.out
 
 
 # ---- the slow tests: the real copier, then the gate -------------------------

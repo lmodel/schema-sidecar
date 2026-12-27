@@ -16,8 +16,8 @@ command, so it has to earn the trust the other installers have:
 - a status that tells this package's copy from a changed one, and reads a
   copy `gh skill install` rewrote, or one installed from GitHub without the
   template, as the same release;
-- the standard library alone, on Python 3.9, the oldest Python the package
-  claims;
+- the standard library alone, on the oldest Python the package claims, which
+  the scaffold, the preflight and pypi.yml name too;
 - a build on the Python pypi.yml names, from the hashes
   .pypi/requirements.txt holds, that makes the same bytes twice, into a
   folder holding the two files pypi.yml expects, with the template and its
@@ -44,7 +44,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import REPO, load_scaffold_module, pin, template_src
+from conftest import OLDEST_PYTHON, PREFLIGHT, REPO, SCAFFOLD, SCAFFOLD_PY, load_scaffold_module, pin, read, template_src
 
 SRC = REPO / "src"
 SKILLS = sorted(p.parent.name for p in (REPO / "skills").glob("*/SKILL.md"))
@@ -280,6 +280,15 @@ def test_the_command_uses_the_standard_library_alone():
                 assert name.split(".")[0] in allowed, (path.name, name)
 
 
+def test_every_part_names_the_oldest_python_the_package_claims():
+    """With two minimums, one part would ask a person for a Python that another part refuses."""
+    major, minor = OLDEST_PYTHON.split(".")
+    assert f'# requires-python = ">={OLDEST_PYTHON}"' in read(SCAFFOLD_PY)
+    assert f"sys.version_info >= ({major}, {minor})" in read(SCAFFOLD)
+    assert f"uv python find '>={OLDEST_PYTHON}'" in read(PREFLIGHT)
+    assert f"uv venv -q --python {OLDEST_PYTHON} " in read(PYPI)
+
+
 uv = shutil.which("uv")
 needs_uv = pytest.mark.skipif(uv is None, reason="uv is not installed")
 
@@ -297,13 +306,13 @@ def build(out: Path, source: Path) -> None:
 
 
 @needs_uv
-def test_the_command_runs_on_python_3_9(tmp_path):
+def test_the_command_runs_on_the_oldest_python_the_package_claims(tmp_path):
     run = command(
         "skills",
         "install",
         "--dest",
         str(tmp_path / "skills"),
-        python=[uv, "run", "--no-project", "--python", "3.9", "python"],
+        python=[uv, "run", "--no-project", "--python", OLDEST_PYTHON, "python"],
     )
     assert run.returncode == 0, run.stderr
     assert sorted(p.name for p in (tmp_path / "skills").iterdir()) == SKILLS
@@ -370,7 +379,7 @@ def test_the_wheel_carries_the_skills_plugin_and_template_and_nothing_else(wheel
 @needs_uv
 def test_the_installed_wheel_installs_skills_whose_scaffold_trusts_the_template(dist, tmp_path):
     venv = tmp_path / "venv"
-    subprocess.run([uv, "venv", "--quiet", "--python", "3.9", str(venv)], check=True)
+    subprocess.run([uv, "venv", "--quiet", "--python", OLDEST_PYTHON, str(venv)], check=True)
     bin_dir = venv / ("Scripts" if os.name == "nt" else "bin")
     python = bin_dir / ("python.exe" if os.name == "nt" else "python")
     (wheel_file,) = dist.glob("*.whl")

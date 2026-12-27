@@ -42,6 +42,8 @@ PREFLIGHT = TEMPLATES / "scripts" / "linkml-preflight.sh"
 WORKFLOW = TEMPLATES / "github" / "linkml-sidecar.yaml"
 FORGEJO_WORKFLOW = TEMPLATES / "forgejo" / "linkml-sidecar.yaml"
 FAKE_COPIER = TESTS / "fake_copier.py"
+# The oldest Python the package, the scaffold and the preflight ask for.
+OLDEST_PYTHON = re.search(r'^requires-python = ">=(3\.\d+)"$', (REPO / "pyproject.toml").read_text(encoding="utf-8"), re.M)[1]
 FACTS = {
     "PROJ_NAME": "demo",
     "PROJ_SLUG": "demo",

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # /// script
-# requires-python = ">=3.8"
+# requires-python = ">=3.11"
 # dependencies = []
 # ///
 """The Python half of linkml-scaffold.sh: lay down a LinkML schema project.
@@ -59,7 +59,7 @@ here writes there, and a schema inside it is never adopted.
 
 Every line it prints starts with `scaffold:`, `handoff:` or `next:`, so a
 skill can read it back. `--dry-run` prints the same lines and writes
-nothing. Python 3.8 or later, standard library only.
+nothing. Python 3.11 or later, standard library only.
 """
 
 from __future__ import annotations
@@ -216,7 +216,6 @@ def write(path, text, dry, mode=None):
     if dry:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    # open() rather than Path.write_text, whose newline argument needs Python 3.10.
     with path.open("w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
     if mode is not None:

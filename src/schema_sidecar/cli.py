@@ -18,9 +18,9 @@ folder `schema-sidecar skills path` prints, where either is at hand.
 `schema-sidecar skills status` says, for each folder an agent reads, whether
 the skills there are this package's.
 
-The command uses the standard library alone and runs on Python 3.9 or
-later, the python3 that RHEL 9 includes. Its verbs and options are those of
-the `ktl` command, so a person who uses both meets one shape.
+The command uses the standard library alone and runs on Python 3.11 or
+later, as the scaffold does. Its verbs and options are those of the `ktl`
+command, so a person who uses both meets one shape.
 """
 
 from __future__ import annotations
