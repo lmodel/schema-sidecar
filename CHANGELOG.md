@@ -42,7 +42,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - **The scaffold refuses a quote, a backslash or a control character in a fact the template writes as it is, and an address that lacks its scheme, is malformed, or carries a user name or a password.**
 - **The template pin is verified whatever form the template's address takes, copier is given the pinned commit and not the tag, and a host folder named like the template's address is refused.**
 - **Nothing is written through a link that leads out of the repository or into `.git/`, and a `LICENSE` that is a link is copied only from a file git tracks.**
-- **`--repair` and `--pointers-only` refuse a sidecar whose recorded slug is not a package name, and an address that carries a user name or a password.**
+- **`--repair` and `--pointers-only` refuse a sidecar whose recorded slug is not one the template takes, and an address that carries a user name or a password.**
 - **`just update` is named for what it is: an unchecked move to the template's newest tag, run only when a person asks.**
 
 ## [0.7.1] - 2026-12-01

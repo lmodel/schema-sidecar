@@ -173,6 +173,8 @@ ROOT_SWITCHES = ("GH_ACTION_PYPI", "GH_ACTION_DOCS_PREVIEW")
 ANSWER_FACTS = ("LICENSE_FILE",) + ROOT_SWITCHES
 NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9 _\-]*[A-Za-z0-9]$")
 SLUG_RE = re.compile(r"^[a-z][a-z0-9_]+$")
+# The template's own rule for a slug, which takes a hyphen too. A project that is already laid is held to this one.
+TEMPLATE_SLUG_RE = re.compile(r"^[a-z][a-z0-9_-]+$")
 CODE_HOSTS = ("github.com", "githubusercontent.com", "gitlab.com", "bitbucket.org", "codeberg.org", "sourceforge.net", "github.io", "gitlab.io", "bitbucket.io", "codeberg.page")
 # The generators' settings. The template renders them as config.yaml at the
 # project's root and names that file in config.public.mk, which every recipe
@@ -2367,8 +2369,8 @@ def validate_light(facts):
     slug = facts.get("PROJ_SLUG")
     if not slug:
         raise Refused(2, "the sidecar records no project_slug; set PROJ_SLUG")
-    if not SLUG_RE.match(slug):
-        raise Refused(2, f"the sidecar's project_slug is not a Python package name ({SLUG_RE.pattern}), as the template requires; its answers file or config.public.mk was changed after copier wrote it")
+    if not TEMPLATE_SLUG_RE.match(slug):
+        raise Refused(2, f"the project_slug the sidecar records, or PROJ_SLUG in the environment, is not a slug the template takes ({TEMPLATE_SLUG_RE.pattern}); paths and commands are built from it")
 
 
 def plain_streams():

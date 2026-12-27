@@ -135,8 +135,12 @@ def test_a_project_slug_changed_after_copier_wrote_it_builds_no_command(tmp_path
     write(answers, read(answers).replace("project_slug: demo\n", "project_slug: x;touch${IFS}pwned\n"))
     for option in (["--check"], ["--repair", "README.md"], ["--pointers-only"]):
         result = bash(SCAFFOLD, "--host", str(host), *option, env=REPAIR_ENV)
-        assert result.rc == 2 and "the sidecar's project_slug is not a Python package name" in result.out, result.out
+        assert result.rc == 2 and "is not a slug the template takes" in result.out, result.out
         assert not matches(result.out, r"^next: ") and "pwned" not in result.out, result.out
+    # The template takes a hyphen in a slug, so a project that has one is read.
+    write(answers, read(answers).replace("project_slug: x;touch${IFS}pwned\n", "project_slug: my-schema\n"))
+    result = bash(SCAFFOLD, "--host", str(host), "--check", env=REPAIR_ENV)
+    assert result and matches(result.out, r"^next: linkml-scaffold\.sh --repair src/my-schema/schema/my-schema\.yaml$"), result.out
 
 
 def test_schema_dir_in_the_environment_makes_no_adoption(tmp_path):
