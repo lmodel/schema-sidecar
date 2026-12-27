@@ -4,8 +4,29 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Security
+
+- **The preflight prints a remote's host, not its URL, and escapes a quote or a backslash in an author's name, so a token or a forged second name cannot reach the hand-off.**
+- **The scaffold refuses a quote, a backslash or a control character in a fact the template writes as it is, and a repository or docs URL without its scheme.**
+- **The template pin is verified on a local clone as well, and `just update` is named for what it is: an unchecked move to the template's newest tag, run only when a person asks.**
+
+### Fixed
+
+- **`--repair` restores a missing file only, and refuses to write over one that differs.**
+- **`--adopt` refuses a schema at the host's root or in a folder the recipes cannot take unquoted, and the hand-off says that `just lint` lints the whole folder.**
+- **A staging directory an interrupted run left behind is skipped and reported, and `vendor/` is skipped when schemas are searched.**
+- **A missing copier or an unwritable host file ends the run with its exit code, not a traceback, and git never prompts for credentials.**
+- **An adopted sidecar's README no longer describes the doorway, the aside and the `llms.txt` section it does not have.**
+- **The scaffold keeps a host file's CRLF line endings, repairs a dummy data file on Windows, and knows a code host by its host name, pages included.**
+- **Step 1 passes `--host`, and a host inside the skill's own folder is refused.**
+- **The preflight's `tools` line no longer takes `linkml-runtime` for `linkml`.**
+
 ### Changed
 
+- **Both SKILL.md pages are shorter: the scaffold's step list moved to layouts.md, and repeated rules were cut.**
+- **linkml-author's rules agree with its references: a public term may be an element's identity, a `slot_uri` sits on an attribute, `.linkmllint.yaml` opens with `extends: recommended`, OWL, Java, TypeScript and Pydantic settings go on the `LINKML_GENERATORS_*_ARGS` lines, `just testdoc` is a person's command, and the never-edit list names every generated path.**
+- **metamodel.md says what `gen-owl` writes: `skos:exactMatch` for `exact_mappings`, the `meaning` as a value's own IRI, and a declared `Any` class.**
+- **The cookiecutter layout is described with its Makefile targets and example folders, and the skills' links name lmodel/schema-sidecar.**
 - **The sidecar copies and the skills pin are at Knowledge Trust Ladder [v0.73.0](https://github.com/noelmcloughlin/knowledge-trust-ladder/compare/v0.71.0...v0.73.0), which mends the failing daily sync and brings the new website style.**
 - **The sidecar copies and the skills pin are at Knowledge Trust Ladder [v0.75.0](https://github.com/noelmcloughlin/knowledge-trust-ladder/compare/v0.73.0...v0.75.0).** The release changed `.lokf/scripts/knowledge-conventions.sh`, `.lokf/scripts/knowledge-conventions.py`, `.lokf/scripts/knowledge-preflight.sh`, `.lokf/scripts/knowledge-apply.py`, `.lokf/scripts/knowledge-report.sh`, `.lokf/scripts/knowledge-sync.sh`, `.lokf/justfile`, `website/assets/css/site.css`, `website/assets/js/site.js`, `website/content/browse/_content.gotmpl`, `website/hugo.toml`, `website/layouts/_partials/icon.html`, `website/layouts/_partials/nav-key.html`, `website/layouts/_partials/pager.html`, `website/layouts/_partials/sidebar.html`, `website/layouts/_partials/vendor.html`, `website/layouts/baseof.html`, `website/layouts/browse/section.html`, `website/layouts/home.html`, `website/layouts/home.llms.txt`, `website/pyproject.toml`, `website/scripts/prepare.sh`, `website/scripts/vendor.sh`, `website/uv.lock`, `website/assets/js/browse-worker.js`, `website/assets/js/browse.js`, `website/layouts/_partials/browse-classes.html`, `website/layouts/_partials/browse-named.html`, `website/layouts/_partials/quick-start.html`, `website/layouts/browse/page.html` and `website/scripts/data-db.py` here. The sync also wrote the template over a local edit of `.github/workflows/knowledge-registrar.yaml`, `.github/workflows/knowledge-librarian.yaml`, `.github/workflows/knowledge-release.yaml`, `.github/workflows/knowledge-sync.yaml` and `.github/workflows/knowledge-website.yaml`.
 - **The sidecar copies and the skills pin are at Knowledge Trust Ladder [v0.78.0](https://github.com/noelmcloughlin/knowledge-trust-ladder/compare/v0.75.0...v0.78.0).** The release changed `.github/workflows/knowledge-librarian.yaml`, `.github/PULL_REQUEST_TEMPLATE/knowledge-sync.md`, `.lokf/scripts/knowledge-librarian.sh`, `.lokf/scripts/knowledge-preflight.sh`, `.lokf/scripts/knowledge-sync.sh`, `website/assets/css/site.css`, `website/assets/js/site.js`, `website/content/_content.gotmpl`, `website/.gitignore`, `website/hugo.toml`, `website/layouts/_markup/render-codeblock-mermaid.html`, `website/layouts/_partials/icon.html`, `website/layouts/_partials/nav-key.html`, `website/layouts/_partials/sidebar.html`, `website/layouts/_partials/vendor.html`, `website/layouts/baseof.html`, `website/layouts/home.html`, `website/pyproject.toml`, `website/scripts/build.sh`, `website/scripts/check-links.py`, `website/scripts/prepare.sh`, `website/scripts/site-values.py`, `website/scripts/vendor.sh`, `website/uv.lock`, `.github/workflows/knowledge-website.yaml`, `website/layouts/exhibit.html` and `website/scripts/exhibit.py` here.
