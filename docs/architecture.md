@@ -37,7 +37,9 @@ The template assumes it owns a repository root, so it renders workflows, governa
 
 ## The scaffold trusts the template only at its pin
 
-Copier runs template code while it renders (`--trust`), so the scaffold first checks that the pinned tag still names the commit it records, and stops if the tag has moved. Copier is then given that commit, not the tag, so it renders the files that were read. A company copy of the template works the same way: its tag must name the same commit. The host is somebody's repository, and what it holds is data. A name in it cannot forge a line of the scaffold's or the preflight's output, nothing is written through a link that leads out of the repository, and a folder in it cannot stand in for the template. The scaffold renders into a staging folder beside `.linkml/` and moves the files in only when no name clashes with a file already there. A failure removes the staging folder and nothing else.
+Copier runs template code while it renders (`--trust`), so the scaffold first checks that the pinned tag still names the commit it records, and stops if the tag has moved. Copier is then given that commit, not the tag, so it renders the files that were read. A company copy of the template works the same way: its tag must name the same commit.
+
+The host is somebody's repository, and what it holds is data. A name in it cannot forge a line of the scaffold's or the preflight's output, and a folder in it cannot stand in for the template. Nothing is written through a link that leads out of the repository, and a license is copied through a link only from a file git tracks. The scaffold renders into a staging folder beside `.linkml/` and moves the files in only when no name clashes with a file already there. A failure removes the staging folder and nothing else.
 
 ## What never runs
 
@@ -49,7 +51,7 @@ A [Knowledge Trust Ladder (KTL)](https://w3id.org/ktl/) bundle, `.lokf/`, belong
 
 ## Keeping it current
 
-linkml-sidecar's `--check` says where a project stands against the skill's pin, and its `--update` moves the template there with `copier update`, once both versions copier renders are checked. `cd .linkml && just update` is the template's own recipe: it moves the template to its latest release, which nothing checks first, and upgrades LinkML in `uv.lock`. Run it when a person asks, on a clean tree, read the diff, and commit `uv.lock` and `.copier-answers.yml` with it. The preflight says which release a sidecar is at.
+linkml-sidecar's `--check` says where a project stands against the skill's pin, and its `--update` moves the template there with `copier update`: it fetches the template once, checks both versions copier renders in that copy, and has copier read it. `cd .linkml && just update` is the template's own recipe: it moves the template to its latest release, which nothing checks first, and upgrades LinkML in `uv.lock`. Run it when a person asks, on a clean tree, read the diff, and commit `uv.lock` and `.copier-answers.yml` with it. The preflight says which release a sidecar is at.
 
 ## Read on
 
