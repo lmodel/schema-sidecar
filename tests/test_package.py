@@ -18,9 +18,10 @@ command, so it has to earn the trust the other installers have:
   template, as the same release;
 - the standard library alone, on Python 3.9, the oldest Python the package
   claims;
-- a build from the hashes .pypi/requirements.txt holds that makes the
-  same bytes twice, into a folder holding the two files pypi.yml expects,
-  with the template and its record in linkml-sidecar's assets/.
+- a build on the Python pypi.yml names, from the hashes
+  .pypi/requirements.txt holds, that makes the same bytes twice, into a
+  folder holding the two files pypi.yml expects, with the template and its
+  record in linkml-sidecar's assets/.
 
 The command tests run the command from this checkout, where it finds the
 skills in the repository. The wheel tests build the package with uv from a
@@ -33,6 +34,7 @@ import ast
 import filecmp
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -47,6 +49,7 @@ from conftest import REPO, load_scaffold_module, pin, template_src
 SRC = REPO / "src"
 SKILLS = sorted(p.parent.name for p in (REPO / "skills").glob("*/SKILL.md"))
 CONSTRAINTS = REPO / ".pypi" / "requirements.txt"
+PYPI = REPO / ".github" / "workflows" / "pypi.yml"
 ASSETS = "skills/linkml-sidecar/assets/"
 
 
@@ -282,9 +285,13 @@ needs_uv = pytest.mark.skipif(uv is None, reason="uv is not installed")
 
 
 def build(out: Path, source: Path) -> None:
-    """Build as pypi.yml does, from the build backend at the hashes .pypi/requirements.txt holds."""
+    """Build as pypi.yml does: on the Python it names, from the build backend at the hashes .pypi/requirements.txt holds."""
+    # With no Python named, uv picks one for each build, and the second may
+    # get one that another test has just downloaded.
+    named = re.search(r"uv build --python (\S+)", PYPI.read_text(encoding="utf-8"))
+    assert named, "pypi.yml names no Python to build on"
     subprocess.run(
-        [uv, "build", "--quiet", "--build-constraints", str(CONSTRAINTS), "--require-hashes", "--out-dir", str(out), str(source)],
+        [uv, "build", "--quiet", "--python", named[1], "--build-constraints", str(CONSTRAINTS), "--require-hashes", "--out-dir", str(out), str(source)],
         check=True,
     )
 
