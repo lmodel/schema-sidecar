@@ -7,7 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - **`linkml-scaffold.sh --check` says how a finished project differs from what the skill lays down now, and writes nothing.**
-- **`--update` moves a finished project's template to the skill's pin with `copier update`, after it has checked both versions copier renders.**
+- **`--update` moves a finished project's template to the skill's pin with `copier update`: it reads the answers as copier does, fetches the template once, checks both versions copier renders in that copy, and has copier read it.**
 - **The preflight takes `--json` and prints each line as a JSON object.**
 - **The preflight warns when a sidecar's copy of it is not the one the installed skill writes, and `--repair scripts/linkml-preflight.sh` replaces a copy an earlier release wrote.**
 - **CI runs the preflight under bash 3.2 with BusyBox tools, in a container.**
@@ -41,7 +41,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - **The preflight prints a remote's host, not its URL, and prints repository text without control characters and in quotes, so a token or a forged line cannot reach the hand-off.**
 - **The scaffold refuses a quote, a backslash or a control character in a fact the template writes as it is, and an address that lacks its scheme, is malformed, or carries a user name or a password.**
 - **The template pin is verified whatever form the template's address takes, copier is given the pinned commit and not the tag, and a host folder named like the template's address is refused.**
-- **Nothing is written through a link that leads out of the repository or into `.git/`, and a `LICENSE` that is such a link is refused.**
+- **Nothing is written through a link that leads out of the repository or into `.git/`, and a `LICENSE` that is a link is copied only from a file git tracks.**
+- **`--repair` and `--pointers-only` refuse a sidecar whose recorded slug is not a package name, and an address that carries a user name or a password.**
 - **`just update` is named for what it is: an unchecked move to the template's newest tag, run only when a person asks.**
 
 ## [0.7.1] - 2026-12-01
