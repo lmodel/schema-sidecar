@@ -36,13 +36,13 @@ In PowerShell or cmd, type the command on one line without the `\` continuation.
 
 ### PyPI
 
-Each release is also the [`schema-sidecar`](https://pypi.org/project/schema-sidecar/) package on PyPI, which carries both skills, the template linkml-sidecar lays down, and a command that installs them. It has no dependencies and needs Python 3.9 or later. It installs for GitHub Copilot unless you add `--agent claude-code` or `--agent codex`, or give the folder your agent reads with `--dest`:
+Each release is also the [`schema-sidecar`](https://pypi.org/project/schema-sidecar/) package on PyPI, which carries both skills, the template linkml-sidecar lays down, and a command that installs them. It has no dependencies and needs Python 3.11 or later. It installs for GitHub Copilot unless you add `--agent claude-code` or `--agent codex`, or give the folder your agent reads with `--dest`:
 
 ```bash
 uvx schema-sidecar skills install --scope user
 ```
 
-Without uv, `pipx run schema-sidecar skills install --scope user` does the same. To update, add `@latest`: `uvx schema-sidecar@latest skills install --scope user`. `schema-sidecar skills status` says whether the skills in each folder an agent reads are the package's. `schema-sidecar skills path` prints the folder that holds the skills, which `gh skill install --from-local` and `npx skills add` take in place of `lmodel/schema-sidecar`. Skills installed this way lay down the project from the template the package carries.
+Without uv, `pipx run schema-sidecar skills install --scope user` does the same. To update, add `@latest`: `uvx schema-sidecar@latest skills install --scope user`. With an older default Python, `uvx schema-sidecar` and `pipx run` take an earlier release and do not say so. `uvx schema-sidecar@latest` fetches a newer Python and takes the newest release. `schema-sidecar skills status` says whether the skills in each folder an agent reads are the package's. `schema-sidecar skills path` prints the folder that holds the skills, which `gh skill install --from-local` and `npx skills add` take in place of `lmodel/schema-sidecar`. Skills installed this way lay down the project from the template the package carries.
 
 ### From a copy of the repository
 
@@ -88,7 +88,7 @@ Both skills run from a POSIX shell: on Windows, the bash of Git for Windows. **l
 
 | Skill | Needs |
 | --- | --- |
-| `linkml-sidecar` | `git`, and [`uv`](https://docs.astral.sh/uv/), which runs copier, just and the project's Python: 3.10 or later, which uv downloads when the machine has none. Network access once: the template from github.com and packages from PyPI, or a company copy and mirror of each. |
+| `linkml-sidecar` | `git`, [`uv`](https://docs.astral.sh/uv/), which runs the scaffold, copier, just and the project, and Python 3.11 or later, which uv downloads when the machine has none. Network access once: the template from github.com and packages from PyPI, or a company copy and mirror of each. |
 | `linkml-author` | the project's own recipes (`just` or `make`), or `uv`, or the host's own environment where it already installs `linkml` |
 
 Behind a company proxy or package mirror, on RHEL, or under WSL2, [the portability page](../skills/linkml-sidecar/references/portability.md) says what to set. If you cannot act on a line the preflight prints, [the prerequisites page](../skills/linkml-sidecar/references/prerequisites.md) gives a request note for whoever can.

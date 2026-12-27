@@ -85,7 +85,7 @@ jobs:
 
       - name: Install the wheel and install the skills from it
         run: |
-          uv venv -q --python 3.9 "$RUNNER_TEMP/try"
+          uv venv -q --python 3.11 "$RUNNER_TEMP/try"
           uv pip install -q --no-index --python "$RUNNER_TEMP/try/bin/python" dist/*.whl
           "$RUNNER_TEMP/try/bin/schema-sidecar" --version
           "$RUNNER_TEMP/try/bin/schema-sidecar" skills install --dest "$RUNNER_TEMP/skills"

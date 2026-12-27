@@ -136,13 +136,14 @@ ihost="$(hostof "$index")"
 # ---- tooling ---------------------------------------------------------------
 if have uv; then
   ok uv "uv $(uv --version 2>/dev/null | sed 's/^uv //')"
-  pyfound="$(uv python find '>=3.10' 2>/dev/null || true)"
-  if [ -n "$pyfound" ]; then ok python "$pyfound satisfies the project's >=3.10"
-  else miss python "uv finds no Python >=3.10 - uv python install 3.12" "Step 4 (install, lint, test)"; fi
+  pyfound="$(uv python find '>=3.11' 2>/dev/null || true)"
+  if [ -n "$pyfound" ]; then ok python "$pyfound is Python 3.11 or later"
+  else miss python "uv finds no Python 3.11 or later - uv python install 3.12" "Step 1 (the scaffold) and Step 4 (install, lint, test)"; fi
   if [ -f "$root/.python-version" ]; then
     pinned="$(head -n 1 "$root/.python-version" | tr -d ' \r')"
     case "$pinned" in
-      2.*|3.[0-9]|3.[0-9].*) warn python "root .python-version pins $pinned; uv reads it inside .linkml/ too, and the project needs >=3.10" ;;
+      3.1[1-9]*|3.[2-9][0-9]*) ;;
+      2.*|3.*) warn python "root .python-version pins $pinned; uv reads it inside .linkml/ too, and the sidecar needs 3.11 or later" ;;
     esac
   fi
   copier_cmd=(uvx --from 'copier>=9.4.0,<10' --with jinja2-time copier)
@@ -156,7 +157,7 @@ if have uv; then
     # so it is matched first.
     case "$cout" in
       *system-certs*|*native-tls*|*certificate*) why="uv does not trust this network's certificates - set UV_SYSTEM_CERTS=true, or SSL_CERT_FILE to the system's bundle" ;;
-      *"No interpreter found"*|*"current Python version"*) why="uv finds no Python that copier runs on (3.9 or later)" ;;
+      *"No interpreter found"*|*"current Python version"*) why="uv finds no Python that copier runs on (3.11 or later)" ;;
       *"error sending request"*|*"dns error"*|*"Connection refused"*|*"timed out"*) why="uv cannot reach the package index $ihost" ;;
       *) why="uvx cannot run copier" ;;
     esac
