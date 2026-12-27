@@ -129,12 +129,18 @@ def test_finds_schema_files_by_content_and_names_the_tools(tmp_path):
     write(host / "docs" / "schema" / "demo.yaml", SCHEMA)
     write(host / ".github" / "workflows" / "release.yaml", "on: push\nenv:\n  BASE: https://w3id.org/linkml/\njobs: {}\n")
     write(host / "data" / "config.yaml", "prefix: https://w3id.org/linkml/\n")
+    write(host / "vendor" / "other" / "other.yaml", SCHEMA)
+    write(host / ".linkml-staging-old" / "src" / "x" / "schema" / "x.yaml", SCHEMA)
     result = preflight(host)
     assert result and matches(result.out, r"^info    sidecar    no sidecar or project; 1 LinkML schema file\(s\) found by content"), result.out
     assert matches(result.out, r"^ok      schema     schema/demo\.yaml$") and result.out.count("schema/demo.yaml") == 1, result.out
     assert matches(result.out, r"^info    tools      uvx --from linkml linkml-lint <schema>") and not matches(result.out, r"^missing sidecar"), result.out
-    write(host / "pyproject.toml", '[project]\nname = "demo"\ndependencies = ["linkml>=1.9"]\n')
+    # linkml-runtime is not linkml: the host's environment has no linkml-lint.
+    write(host / "pyproject.toml", '[project]\nname = "demo"\ndependencies = ["linkml-runtime>=1.9"]\n')
     write(host / "uv.lock", "version = 1\n")
+    result = preflight(host)
+    assert result and matches(result.out, r"^info    tools      uvx --from linkml linkml-lint <schema>"), result.out
+    write(host / "pyproject.toml", '[project]\nname = "demo"\ndependencies = ["linkml>=1.9"]\n')
     result = preflight(host)
     assert result and matches(result.out, r"^info    tools      uv run linkml-lint <schema>"), result.out
     (host / "uv.lock").unlink()
@@ -241,6 +247,21 @@ def test_the_authors_line_survives_awkward_names_folders_and_bots(tmp_path):
     commit_as(host, "Zed", "zed@example.org", "j", f"{folder}/demo.yaml", SCHEMA + "  K:\n")
     result = preflight(host)
     assert result and matches(result.out, r"""^info    authors    schema folder my schema/: 6 people, 9 commits \("3", "Ann Lee", "1 Direction", "Eve\[2Kok", and 2 more\)"""), result.out
+
+
+def test_a_quote_or_backslash_in_a_name_is_escaped(tmp_path):
+    host = make_host(tmp_path / "host")
+    commit_as(host, 'Al "Bo" C\\D', "al@example.org", "a", "schema/demo.yaml", SCHEMA)
+    result = preflight(host)
+    assert result and matches(result.out, r'^info    authors    schema folder schema/: 1 person, 1 commit \("Al \\"Bo\\" C\\\\D"\);'), result.out
+
+
+def test_the_git_line_names_the_remotes_host_and_never_its_url(tmp_path):
+    host = make_host(tmp_path)
+    Git(host)("remote", "add", "origin", "https://user:s3cret@github.com/acme/demo.git")
+    result = preflight(host)
+    assert result and matches(result.out, r"^ok      git        \.linkml/ .*; forge github \(github\.com\)$"), result.out
+    assert "s3cret" not in result.out and "acme/demo" not in result.out, result.out
 
 
 def test_a_folder_only_bots_touched_and_a_pathspec_lookalike(tmp_path):

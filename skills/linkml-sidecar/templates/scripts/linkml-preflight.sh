@@ -30,9 +30,10 @@ warn() { line warn "$1" "$2"; warns=$((warns + 1)); }
 miss() { line missing "$1" "$2"; missing=$((missing + 1)); [ -n "${3:-}" ] && disables="${disables}${disables:+; }$3"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 # One value out of a `KEY="value"` or `KEY=value` line of config.public.mk.
-mkvalue() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1 | sed -e 's/^"//' -e 's/"$//'; }
-# One value out of a `key: value` line of a copier answers file.
-answer() { sed -n "s/^$2: *//p" "$1" 2>/dev/null | head -n 1 | tr -d '"'"'"''; }
+mkvalue() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1 | sed -e 's/^"//' -e 's/"$//' | LC_ALL=C tr -d '\000-\010\013-\037\177'; }
+# One value out of a `key: value` line of a copier answers file. Both are
+# repository text: a control character in either is dropped before it is printed.
+answer() { sed -n "s/^$2: *//p" "$1" 2>/dev/null | head -n 1 | LC_ALL=C tr -d '\042\047\000-\010\013-\037\177'; }
 # The host of a URL, without its scheme, user, password, port and path. An
 # index URL may carry a password, so a URL is only ever printed this way.
 hostof() { printf '%s\n' "$1" | sed -e 's#^[A-Za-z][A-Za-z0-9+.-]*://##' -e 's#^[^/@]*@##' -e 's#[/:?].*$##'; }
@@ -86,7 +87,8 @@ if have git && git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; t
     "") forge=none ;;
     *) forge=other ;;
   esac
-  ok git ".linkml/ $tracked; forge $forge${remote:+ ($remote)}"
+  # The remote's host alone: a URL may carry a token.
+  ok git ".linkml/ $tracked; forge $forge${remote:+ ($(hostof "$remote"))}"
   # --show-prefix is empty at the root and a path below it, on every host;
   # --show-toplevel spells the path differently from pwd on Git for Windows.
   prefix="$(git -C "$root" rev-parse --show-prefix 2>/dev/null || true)"
@@ -192,7 +194,7 @@ told_by() { if [ -f "$1/.copier-answers.yml" ]; then printf 'copier answers'; el
 # the host's own model; the scaffold prunes the same names.
 pruned() {
   case "$1" in
-    .|..|.git|.github|.venv|node_modules|tmp|site|project|docs|tests|test|fixtures|templates|.lokf) return 0 ;;
+    .|..|.git|.github|.venv|node_modules|tmp|site|project|docs|tests|test|fixtures|templates|vendor|.lokf|.linkml-staging-*) return 0 ;;
   esac
   return 1
 }
@@ -263,15 +265,15 @@ fi
 # top-level key only a schema has, outside the pruned folders: what git tracks
 # or would track, else the whole tree.
 schema_files() {
-  prune='(^|/)(\.git|\.github|\.venv|node_modules|tmp|site|project|docs|tests|test|fixtures|templates|\.lokf|\.linkml)/'
+  prune='(^|/)(\.git|\.github|\.venv|node_modules|tmp|site|project|docs|tests|test|fixtures|templates|vendor|\.lokf|\.linkml|\.linkml-staging-[^/]*)/'
   if [ "$ingit" -eq 1 ]; then
     # core.quotePath=false: git would otherwise quote a non-ASCII path, which then matches no file.
     git -C "$root" -c core.quotePath=false ls-files -co --exclude-standard -- '*.yaml' '*.yml' 2>/dev/null
   else
-    (cd "$root" && find . \( -name .git -o -name .github -o -name .venv -o -name node_modules -o -name tmp -o -name site -o -name project -o -name docs -o -name tests -o -name test -o -name fixtures -o -name templates -o -name .lokf -o -name .linkml \) -prune -o -type f \( -name '*.yaml' -o -name '*.yml' \) -print 2>/dev/null | sed 's|^\./||')
+    (cd "$root" && find . \( -name .git -o -name .github -o -name .venv -o -name node_modules -o -name tmp -o -name site -o -name project -o -name docs -o -name tests -o -name test -o -name fixtures -o -name templates -o -name vendor -o -name .lokf -o -name .linkml -o -name '.linkml-staging-*' \) -prune -o -type f \( -name '*.yaml' -o -name '*.yml' \) -print 2>/dev/null | sed 's|^\./||')
   fi | grep -vE "$prune" | while IFS= read -r f; do
     grep -qE 'linkml:types|w3id\.org/linkml/' "$root/$f" 2>/dev/null && grep -qE '^(classes|slots|enums|types|subsets|imports):' "$root/$f" 2>/dev/null && printf '%s\n' "$f"
-  done | sort
+  done | LC_ALL=C tr -d '\000-\010\013-\037\177' | sort
 }
 if [ "$kind" = none ]; then
   schemas="$(schema_files)"
@@ -381,7 +383,9 @@ fi
 # over the non-merge commits reachable from HEAD; bot commits are counted
 # apart. The names are printed, quoted, because one person under two emails
 # shows there. They are data from the repository: control characters are
-# removed, and a reader treats the parenthesis as text, never as advice.
+# removed, a quote or a backslash in a name is escaped so that no name can
+# close its quotes early, and a reader treats the parenthesis as text, never
+# as advice.
 # Only the schema folder is walked, once. The line names up to five people
 # and no email. `git log -- <folder>` does not follow a folder that moved,
 # and Co-authored-by trailers are not counted.
@@ -422,7 +426,7 @@ EOF
     shallow=""; [ "$(git -C "$root" rev-parse --is-shallow-repository 2>/dev/null)" = true ] && shallow="; a shallow clone, so the history is cut short and the counts mean nothing"
     if [ "$acommits" -gt 0 ]; then
       apeople="$(printf '%s\n' "$hist" | cut -f1 | LC_ALL=C sort -u | grep -c .)"
-      anames="$(printf '%s\n' "$hist" | cut -f2- | grep . | LC_ALL=C sort | LC_ALL=C uniq -c | LC_ALL=C sort -k1,1nr -k2 | LC_ALL=C awk '{
+      anames="$(printf '%s\n' "$hist" | cut -f2- | grep . | sed 's/\\/\\\\/g; s/"/\\"/g' | LC_ALL=C sort | LC_ALL=C uniq -c | LC_ALL=C sort -k1,1nr -k2 | LC_ALL=C awk '{
         sub(/^[ \t]*[0-9]+[ \t]/, ""); n[NR] = $0 }
         END { m = (NR <= 5 ? NR : 4)
           for (i = 1; i <= m; i++) printf "%s\"%s\"", (i > 1 ? ", " : ""), n[i]
@@ -438,6 +442,8 @@ fi
 # ---- tools: how linkml-lint and the generators run here ---------------------
 # The host's own environment first, a pinned uvx last, never a tool found on
 # the path: the versions the host tested with are the ones that count.
+# The package linkml itself in a dependency list, not linkml-runtime or linkml-store.
+names_linkml() { LC_ALL=C grep -qsE '(^|["'"'"' =])linkml([]["'"'"' [<>=!~;,@]|$)' "$@" 2>/dev/null; }
 tools=""
 if [ -n "$sidecar" ]; then
   if [ -f "$sidecar/justfile" ]; then
@@ -449,11 +455,11 @@ if [ -n "$sidecar" ]; then
     tools="uv run --project ${sdisp:-.} linkml-lint and gen-project (the project has no justfile or Makefile)"
   fi
 elif [ "$kind" = schemas ]; then
-  if [ -f "$root/uv.lock" ] && grep -q linkml "$root/pyproject.toml" 2>/dev/null; then
+  if [ -f "$root/uv.lock" ] && names_linkml "$root/pyproject.toml"; then
     tools="uv run linkml-lint <schema>, and gen-project the same way: the host's pyproject.toml names linkml"
-  elif [ -f "$root/poetry.lock" ] && grep -q linkml "$root/pyproject.toml" 2>/dev/null; then
+  elif [ -f "$root/poetry.lock" ] && names_linkml "$root/pyproject.toml"; then
     tools="poetry run linkml-lint <schema>, and gen-project the same way: the host's pyproject.toml names linkml"
-  elif grep -qs linkml "$root"/requirements*.txt 2>/dev/null; then
+  elif names_linkml "$root"/requirements*.txt; then
     tools="the host's own environment: its requirements name linkml"
   else
     tools="uvx --from linkml linkml-lint <schema>, and gen-project the same way; name the version uvx resolved in the hand-off"
