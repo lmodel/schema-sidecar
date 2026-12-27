@@ -120,7 +120,7 @@ slots:
   topic:
     description: The topic, from the curated list or free text.
     any_of:
-      - range: TopicEnum
+      - range: Topic
       - range: string
 
   height_in_cm:
@@ -145,8 +145,8 @@ slots:
 ```yaml
 slots:
   status:
-    range: StatusEnum
-    ifabsent: StatusEnum(active)
+    range: Status
+    ifabsent: Status(active)
   retries:
     range: integer
     ifabsent: int(3)
@@ -212,12 +212,12 @@ A subset partitions the schema for documentation and filtering (`in_subset: [cor
 
 | Key | On | Meaning | RDF/OWL |
 | --- | --- | --- | --- |
-| `class_uri`, `slot_uri`, `enum_uri`, a type's `uri` | element | the element's identity | the term IRI generators emit |
-| `exact_mappings` | class, slot, enum | one-to-one equivalence | `owl:equivalentClass` / `owl:equivalentProperty` |
+| `class_uri`, `slot_uri`, `enum_uri`, a type's `uri` | element | the element's identity | the term IRI generators emit; where `gen-owl` keeps a schema IRI for the element too, it links the two with `skos:exactMatch` (`owl:equivalentClass` with `--assert-equivalent-classes`) |
+| `exact_mappings` | class, slot, enum | one-to-one equivalence | `skos:exactMatch`, as `gen-owl` writes it; no equivalence axiom |
 | `close_mappings` | class, slot | substantially similar | `skos:closeMatch` |
 | `narrow_mappings`, `broad_mappings` | class, slot | this term is more specific or more general | `skos:narrowMatch`, `skos:broadMatch` |
 | `related_mappings` | class, slot | related, no precise fit | `skos:relatedMatch` |
-| `meaning` | enum value | the public term | `owl:sameAs` |
+| `meaning` | enum value | the public term | the value's own IRI: `gen-owl` names the permissible value by its `meaning`, and nothing is written for a value without one |
 | `id_prefixes` | class | the CURIE namespaces instances carry | |
 | `values_from` | slot | an open vocabulary's namespace | |
 
@@ -265,9 +265,11 @@ slots:
     required: true
     range: Any
     any_of:
-      - range: MissingValueEnum
-      - range: VitalStatusEnum
+      - range: MissingValue
+      - range: VitalStatus
 ```
+
+`Any` is not a built-in type: the schema declares it as a class, `Any: {class_uri: linkml:Any}`, before a slot takes `range: Any`.
 
 The boolean forms, on a class or a slot: `any_of` (at least one holds), `all_of` (every one), `none_of` (none), `exactly_one_of` (exactly one). Reusable sub-patterns go under `settings:` and are used through `structured_pattern` with `interpolated: true`. `defining_slots` on a class makes membership follow from the slots' ranges (an equivalence axiom in OWL).
 

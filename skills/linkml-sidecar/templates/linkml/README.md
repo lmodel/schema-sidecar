@@ -52,7 +52,7 @@ just --justfile .linkml/justfile lint         # linkml-lint on the schema
 just --justfile .linkml/justfile gen-project  # regenerate project/ and the Python datamodel
 just --justfile .linkml/justfile test         # generate into tmp/, pytest, run the examples (does not lint)
 just --justfile .linkml/justfile gen-doc      # docs/elements/ from the schema
-just --justfile .linkml/justfile testdoc      # the docs site on a local server
+just --justfile .linkml/justfile testdoc      # serves the docs site and does not return: a person runs it
 just --justfile .linkml/justfile site         # gen-project and gen-doc
 just --justfile .linkml/justfile merged       # the schema with its imports merged in, for a release
 just --justfile .linkml/justfile              # every recipe
@@ -71,7 +71,7 @@ Use these, not a `linkml-lint` or `gen-project` installed elsewhere: the version
 
 ## Edit the schema
 
-The gate after every change: `lint`, then `gen-project`, then `test`. Example data lives under `tests/data/valid/` and `tests/data/invalid/` as `<ClassName>-<anything>.yaml`; the class is read from the name. The `linkml-author` skill ([noelmcloughlin/schema-sidecar](https://github.com/noelmcloughlin/schema-sidecar)) edits the schema this way and knows the metamodel; install it with `npx skills add noelmcloughlin/schema-sidecar --skill linkml-author --yes`.
+The gate after every change: `lint`, then `gen-project`, then `test`. Example data lives under `tests/data/valid/` and `tests/data/invalid/` as `<ClassName>-<anything>.yaml`; the class is read from the name. The `linkml-author` skill ([lmodel/schema-sidecar](https://github.com/lmodel/schema-sidecar)) edits the schema this way and knows the metamodel; install it with `npx skills add lmodel/schema-sidecar --skill linkml-author --yes`.
 
 ## Never run here
 
@@ -84,7 +84,7 @@ The gate after every change: `lint`, then `gen-project`, then `test`. Example da
 cd .linkml && just update       # copier update --trust --skip-answered, then uv lock --upgrade-package linkml
 ```
 
-Run it on a clean tree, read the diff, and commit `uv.lock` and `.copier-answers.yml` with it. The template's own files change; yours do not. There is no dry run: `copier update --pretend` fails inside a subfolder of a repository, so the diff is the preview.
+Run it only when a person asks: it moves this folder to the template's newest tag with `--trust`, and nothing checks that tag first. Run it on a clean tree, read the diff, and commit `uv.lock` and `.copier-answers.yml` with it. The template's own files change; yours do not. There is no dry run: `copier update --pretend` fails inside a subfolder of a repository, so the diff is the preview. A template-owned file that is missing or broken comes back from git history (`git restore`), not from an update.
 
 ## Beside a knowledge bundle (`.lokf/`)
 

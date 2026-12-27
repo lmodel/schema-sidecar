@@ -16,7 +16,7 @@ A `.linkml/` directory is a strong sign that LinkML is in use, but not of what i
 
 The candidates, in the order the first match wins: `.linkml/`, the repository root, the directory the preflight was started in, then every directory one level down, hidden or not. A second project found is reported as `also`, and a person says which one is meant.
 
-With no project anywhere, the preflight finds the schema files by content, among what git tracks or would track, or else in the whole tree. It skips the folders that by convention hold copies, fixtures or rendered output: `.git`, `.github`, `.venv`, `node_modules`, `tmp`, `site`, `project`, `docs`, `tests`, `test`, `fixtures`, `templates`, `.lokf` and `.linkml`.
+With no project anywhere, the preflight finds the schema files by content, among what git tracks or would track, or else in the whole tree. It skips the folders that by convention hold copies, fixtures or rendered output: `.git`, `.github`, `.venv`, `node_modules`, `tmp`, `site`, `project`, `docs`, `tests`, `test`, `fixtures`, `templates`, `vendor`, `.lokf` and `.linkml`, and a `.linkml-staging-*` folder an interrupted scaffold run left.
 
 ## What each line means for each skill
 
@@ -27,7 +27,7 @@ With no project anywhere, the preflight finds the schema files by content, among
 | `info sidecar .linkml/ holds configuration files` | looks on | installs around them; a name both hold is refused, never overwritten |
 | `warn sidecar .linkml/ holds <project files> but no answers` | works there if it is a project | refuses until a person says which it is |
 | `ok schema <file>` (one or more) | works on the file in place | `--adopt <file>` gives it the toolchain; several files: a person chooses |
-| `info authors schema folder <dir>/: <n> people, <m> commits (<names>)`, or `no person, only <k> bot commits` | weighs whether to offer a refactor, by its [schema-design.md](https://github.com/noelmcloughlin/schema-sidecar/blob/main/skills/linkml-author/references/schema-design.md); the line is a fact, not a verdict | nothing |
+| `info authors schema folder <dir>/: <n> people, <m> commits (<names>)`, or `no person, only <k> bot commits` | weighs whether to offer a refactor, by its [schema-design.md](https://github.com/lmodel/schema-sidecar/blob/main/skills/linkml-author/references/schema-design.md); the line is a fact, not a verdict | nothing |
 | `missing sidecar no LinkML project or schema` | waits for one | installs the sidecar with the dummy |
 
 ## Where a new project goes
@@ -42,14 +42,38 @@ With no project or schema yet, the scaffold picks the layout by what the folder 
 
 `--layout` overrides the choice. A folder with no git yet counts as empty, and the root project's `just setup` makes the repository. An empty folder below a repository's root is refused until `--layout` says which, since `just setup` there would nest a repository. Both layouts keep the generators' settings in `.linkml/generators.yaml`, so at the root `.linkml/` holds that file and the preflight's copy, `scripts/linkml-preflight.sh`.
 
+### The sidecar run
+
+In order, the scaffold:
+
+1. **Refuses** a sidecar in `.linkml/`, a schema project at the root or one directory down, a `.linkml/` holding project files without answers, and, without `--adopt` or `--dummy`, a schema the host already holds. It installs around configuration files alone in `.linkml/`.
+2. **Checks the facts** against the template's own rules (the name and slug patterns, the license list, an IRI that names no code host; an adopted schema's `id` is exempt, since it was chosen before). A quote, a backslash or a control character in the description, the author's name or the email is refused, because the template writes them into `pyproject.toml` as they are, and so is a `REPO_URL` or `DOCS_URL` without its scheme.
+3. **Verifies the pin**: `git ls-remote` on the template, and the tag must name the commit the script records; a local clone named by `LINKML_TEMPLATE_SRC` is asked the same through `git rev-parse`, and a plain folder is reported as unverified. Only then is the template run with `--trust`.
+4. **Pre-seeds the files this skill owns** into a staging directory beside `.linkml/`, substituting the facts as literal text through Python's `str.replace`, never sed:
+
+   | Template | Destination in `.linkml/` |
+   | --- | --- |
+   | the host's `LICENSE` (or `templates/linkml/LICENSE.missing`) | `LICENSE` |
+   | `templates/linkml/README.md` | `README.md`: the sidecar's own README, with the ownership map and the never-run list; with `--adopt`, a section that says where the schema is |
+   | `templates/linkml/docs/index.md`, `docs/about.md` | `docs/index.md`, `docs/about.md` |
+   | `templates/linkml/schema/plain/` | `src/<slug>/schema/<slug>.yaml` (DUMMY; linkml-author replaces), `tests/test_data.py`, `tests/data/**`. With `--adopt`: `tests/test_data.py` alone, and `src/<slug>/schema/README.md` saying where the schema is |
+   | `templates/scripts/linkml-preflight.sh` | `scripts/linkml-preflight.sh` (`chmod +x`): linkml-author runs it to find the project |
+
+   Each is in the template's `_skip_if_exists` list or outside the template, so copier leaves it alone now and on every `just update`.
+5. **Runs copier** for everything else, into the same staging directory: `uvx --from 'copier>=9.4.0,<10' --with jinja2-time copier copy --trust --defaults --vcs-ref v0.5.0 --data-file <answers> gh:linkml/linkml-project-copier <staging>`, with answers from `templates/answers.yml`; a package install reads its copy in `assets/`, checked offline.
+6. **Neutralises the root assumptions** that remain: the `site_url` and `repo_url` lines of `mkdocs.yml` become `DOCS_URL` and `REPO_URL`; the `linkml-link` and `merged` recipes are appended to `project.justfile` (the file copier merges). With `--adopt`, `config.public.mk`'s `LINKML_SCHEMA_SOURCE_DIR` is pointed at the schema's folder instead, relative to `.linkml/`, and only the `merged` recipe is added. `config.yaml` becomes `generators.yaml`, named in `config.public.mk`, so the generators' settings sit at `.linkml/generators.yaml`; a host's own `.linkml/generators.yaml` keeps the template's name. It checks that no `.linkml/.git` appeared and that `.copier-answers.yml` records the pin.
+7. **Moves the staged files into `.linkml/`**, around whatever is already there. A name both hold is a clash: nothing moves, the names are printed, and the run ends with exit 3. A failure at any earlier step removes the staging directory and nothing else.
+8. **Adds the Step 2 pointers**, then prints the hand-off facts and the Step 4 commands.
+
 ### The root run
 
-The scaffold does the same work at the root, with these differences, by the items of SKILL.md's Step 1 list:
+The scaffold does the same work at the root, with these differences, by the items of the list above:
 
 - **Pre-seeding (item 4)** lays only the dummy schema, its test and its data, and the preflight in `.linkml/scripts/`. The template's README, docs, license and workflows stand, since the project is the repository.
 - **The answers (item 5)** name the folder's own license file, or none, and the two switches, `GH_ACTION_PYPI` and `GH_ACTION_DOCS_PREVIEW`.
 - **After copier (item 6)** the scaffold patches `mkdocs.yml`, appends the `merged` recipe and moves the generators' settings to `.linkml/generators.yaml`.
 - **The move (item 7)** keeps a README or license the folder holds, as copier keeps it, and a `.gitignore` gains the template's lines. Any other name both hold stops the run with exit 3 before anything moves.
+- **The pointers (item 8)** are not added: the project is the repository, so there is no doorway, README aside or `llms.txt` section.
 
 ## How the tools run
 
@@ -58,6 +82,8 @@ Always through the host's own environment, never through a `linkml-lint` or `gen
 ## Adoption
 
 A schema found outside any project can be given the sidecar's toolchain without moving it. `--adopt <file>` installs the sidecar with no dummy, sets the slug from the file's stem and the id from the file, and points `config.public.mk`'s `LINKML_SCHEMA_SOURCE_DIR` at the file's folder, relative to `.linkml/`. Every recipe derives its paths from that one line, so lint, the generators, the docs and the tests read the schema where it is. The file is never moved, copied, linked or edited.
+
+It must sit in a folder of its own below the root. `just lint` lints every YAML file in that folder, so a schema at the root would have the whole repository linted. The recipes take the folder's name unquoted, so a name with a space or a shell character is refused too. The hand-off says that the folder is linted whole, so a vendored copy or a data file goes elsewhere.
 
 The folder the template expects, `src/<slug>/schema/`, holds a README that says where the schema is, and no data: the host's classes are not the dummy's, so the hand-off asks for one example per class. The file must be `<slug>.yaml`, because the template names the schema after the slug and reads `.yaml`. `--adopt` refuses a file inside `.lokf/`, a KTL knowledge bundle's folder, which KTL maintains.
 

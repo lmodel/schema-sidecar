@@ -49,7 +49,7 @@ A [Knowledge Trust Ladder (KTL)](https://w3id.org/ktl/) bundle, `.lokf/`, belong
 
 ## Keeping it current
 
-`cd .linkml && just update` moves the template to its latest release and upgrades LinkML in `uv.lock`. Run it on a clean tree, read the diff, and commit `uv.lock` and `.copier-answers.yml` with it. The preflight says which release a sidecar is at.
+`cd .linkml && just update` moves the template to its latest release, which nothing checks first, and upgrades LinkML in `uv.lock`. Run it when a person asks, on a clean tree, read the diff, and commit `uv.lock` and `.copier-answers.yml` with it. The preflight says which release a sidecar is at.
 
 ## Read on
 
