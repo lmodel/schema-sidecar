@@ -26,6 +26,11 @@ exclude = [
   # The package's page exists from its first upload to PyPI. Drop this line
   # once it does.
   '^https://pypi\.org/project/schema-sidecar/',
+  # The README's badge images. Both services often time out for a CI runner
+  # on every retry while answering elsewhere. Drop this if CI reaches them
+  # reliably again.
+  '^https://img\.shields\.io/',
+  '^https://api\.scorecard\.dev/',
 ]
 
 # Regular expressions over the file path. The pages rendered into a host
