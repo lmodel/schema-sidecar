@@ -45,10 +45,10 @@ When the strings in `imports:` and the places the files are differ, an importmap
 - each generator takes `--importmap` (`-im`). `gen-project` takes it as `importmap` in a generator's `generator_args` block of `generators.yaml`, as a path read from the working directory, which `just` sets to the project's; linkml-project-copier issue 175 asks the template to set it up. `linkml-validate` takes none yet (linkml pull request 3707 is open). The format is undocumented upstream (linkml issue 3844).
 
 ```json
-{ "nx:": "vendor/ai-atlas-nexus/" }
+{ "nx:": "../../../vendor/ai-atlas-nexus/" }
 ```
 
-With `prefixes: {nx: https://w3id.org/ai-atlas-nexus/}` and `imports: [nx:common, nx:ai_risk]`, that map reads the vendored tree and keeps the identifiers the published schema would have.
+With `prefixes: {nx: https://w3id.org/ai-atlas-nexus/}` and `imports: [nx:common, nx:ai_risk]`, that map reads the vendored tree and keeps the identifiers the published schema would have. The tree sits outside the schema's folder, here in `vendor/` at the project's root, three levels above `src/<slug>/schema/`: the template's `just lint` reads every YAML file below the schema's folder, so a vendored tree there is linted as the project's own. `linkml-lint` does not take an importmap: on 1.12.2 it asked the prefix's address for such an import, and failed without a network.
 
 ## Bringing in a vocabulary that was not designed to sit beside yours
 

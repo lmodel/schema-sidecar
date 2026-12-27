@@ -217,7 +217,7 @@ A subset partitions the schema for documentation and filtering (`in_subset: [cor
 | `close_mappings` | class, slot | substantially similar | `skos:closeMatch` |
 | `narrow_mappings`, `broad_mappings` | class, slot | this term is more specific or more general | `skos:narrowMatch`, `skos:broadMatch` |
 | `related_mappings` | class, slot | related, no precise fit | `skos:relatedMatch` |
-| `meaning` | enum value | the public term | the value's own IRI: `gen-owl` names the permissible value by its `meaning`, and nothing is written for a value without one |
+| `meaning` | enum value | the public term | the value's own IRI: `gen-owl` names the permissible value by its `meaning`. A value without one is written as a class under the enum's own IRI (`ex:VitalStatus#unknown`, seen on 1.12.2) |
 | `id_prefixes` | class | the CURIE namespaces instances carry | |
 | `values_from` | slot | an open vocabulary's namespace | |
 

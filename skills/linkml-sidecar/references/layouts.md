@@ -22,7 +22,8 @@ With no project anywhere, the preflight finds the schema files by content, among
 
 | The preflight says | linkml-author | linkml-sidecar |
 | --- | --- | --- |
-| `ok sidecar .linkml/ from <template> at <tag>` | works there | nothing to do; `--repair` rewrites one file |
+| `ok sidecar .linkml/ from <template> at <tag>` | works there | nothing to install; `--check` says how it differs from what the skill lays down now, `--repair` restores one missing file, and `--update` moves the template to the pin |
+| `warn preflight .linkml/scripts/linkml-preflight.sh is not the copy this skill writes now` | nothing; it runs linkml-sidecar's own copy when that skill is installed | `--check` says whether an earlier release laid it, and `--repair scripts/linkml-preflight.sh` then replaces it |
 | `info sidecar <dir>/ is a LinkML schema project`, or `this repository is itself one` | works there, with the project's own recipes | refuses: the project has the toolchain already |
 | `info sidecar .linkml/ holds configuration files` | looks on | installs around them; a name both hold is refused, never overwritten |
 | `warn sidecar .linkml/ holds <project files> but no answers` | works there if it is a project | refuses until a person says which it is |
@@ -46,9 +47,9 @@ With no project or schema yet, the scaffold picks the layout by what the folder 
 
 In order, the scaffold:
 
-1. **Refuses** a sidecar in `.linkml/`, a schema project at the root or one directory down, a `.linkml/` holding project files without answers, and, without `--adopt` or `--dummy`, a schema the host already holds. It installs around configuration files alone in `.linkml/`.
-2. **Checks the facts** against the template's own rules (the name and slug patterns, the license list, an IRI that names no code host; an adopted schema's `id` is exempt, since it was chosen before). A quote, a backslash or a control character in the description, the author's name or the email is refused, because the template writes them into `pyproject.toml` as they are, and so is a `REPO_URL` or `DOCS_URL` without its scheme.
-3. **Verifies the pin**: `git ls-remote` on the template, and the tag must name the commit the script records; a local clone named by `LINKML_TEMPLATE_SRC` is asked the same through `git rev-parse`, and a plain folder is reported as unverified. Only then is the template run with `--trust`.
+1. **Refuses** a sidecar in `.linkml/`, a `.linkml` that is a link, a schema project at the root or one directory down, a `.linkml/` holding project files without answers, and, without `--adopt` or `--dummy`, a schema the host already holds. It installs around configuration files alone in `.linkml/`.
+2. **Checks the facts** against the template's own rules (the name and slug patterns, the license list, an IRI that names no code host; an adopted schema's `id` is exempt, since it was chosen before). A quote, a backslash or a control character in the description, the author's name, the email or the owner is refused, because the template writes them into `pyproject.toml` as they are. An address (`REPO_URL`, `DOCS_URL`, `SCHEMA_ID`) is refused without its scheme, when it is malformed, and when it carries a user name or a password, which the sidecar's files would take into git; the refusal does not repeat it.
+3. **Verifies the pin**: `git ls-remote` on the template's address, whatever its form, and the tag must name the commit the script records. A clone on disk named by `LINKML_TEMPLATE_SRC` is asked the same through `git rev-parse`, and a relative path is read from the host, where copier runs. A plain folder is reported as unverified in a `handoff:` line, and a folder inside the host is refused. Only then is the template run with `--trust`, and copier is given the commit, not the tag: it renders the files that were read, whatever the tag names a moment later. Copier looks for its source on disk before it asks the network, so a host path named like the template's address is refused too.
 4. **Pre-seeds the files this skill owns** into a staging directory beside `.linkml/`, substituting the facts as literal text through Python's `str.replace`, never sed:
 
    | Template | Destination in `.linkml/` |
@@ -60,10 +61,10 @@ In order, the scaffold:
    | `templates/scripts/linkml-preflight.sh` | `scripts/linkml-preflight.sh` (`chmod +x`): linkml-author runs it to find the project |
 
    Each is in the template's `_skip_if_exists` list or outside the template, so copier leaves it alone now and on every `just update`.
-5. **Runs copier** for everything else, into the same staging directory: `uvx --from 'copier>=9.4.0,<10' --with jinja2-time copier copy --trust --defaults --vcs-ref v0.5.0 --data-file <answers> gh:linkml/linkml-project-copier <staging>`, with answers from `templates/answers.yml`; a package install reads its copy in `assets/`, checked offline.
-6. **Neutralises the root assumptions** that remain: the `site_url` and `repo_url` lines of `mkdocs.yml` become `DOCS_URL` and `REPO_URL`; the `linkml-link` and `merged` recipes are appended to `project.justfile` (the file copier merges). With `--adopt`, `config.public.mk`'s `LINKML_SCHEMA_SOURCE_DIR` is pointed at the schema's folder instead, relative to `.linkml/`, and only the `merged` recipe is added. `config.yaml` becomes `generators.yaml`, named in `config.public.mk`, so the generators' settings sit at `.linkml/generators.yaml`; a host's own `.linkml/generators.yaml` keeps the template's name. It checks that no `.linkml/.git` appeared and that `.copier-answers.yml` records the pin.
-7. **Moves the staged files into `.linkml/`**, around whatever is already there. A name both hold is a clash: nothing moves, the names are printed, and the run ends with exit 3. A failure at any earlier step removes the staging directory and nothing else.
-8. **Adds the Step 2 pointers**, then prints the hand-off facts and the Step 4 commands.
+5. **Runs copier** for everything else, into the same staging directory: `uvx --from 'copier>=9.4.0,<10' --with jinja2-time copier copy --trust --defaults --vcs-ref <the pinned commit> --data-file <answers> gh:linkml/linkml-project-copier <staging>`, with answers from `templates/answers.yml`; a package install reads its copy in `assets/`, checked offline. Git and copier run with every credential prompt off, and copier for ten minutes at most. A run that is stopped removes its staging directory and stops copier.
+6. **Neutralises the root assumptions** that remain: the `site_url` and `repo_url` lines of `mkdocs.yml` become `DOCS_URL` and `REPO_URL`; the `linkml-link` and `merged` recipes are appended to `project.justfile` (the file copier merges). With `--adopt`, `config.public.mk`'s `LINKML_SCHEMA_SOURCE_DIR` is pointed at the schema's folder instead, relative to `.linkml/`, the `lint` line of `justfile` is made to name the schema file, and only the `merged` recipe is added. `config.yaml` becomes `generators.yaml`, named in `config.public.mk`, so the generators' settings sit at `.linkml/generators.yaml`; a host's own `.linkml/generators.yaml` keeps the template's name. It checks that no `.linkml/.git` appeared and that `.copier-answers.yml` records the pin.
+7. **Moves the staged files into `.linkml/`**, around whatever is already there. A name both hold is a clash, and so is a folder there that is a link: nothing moves, the names are printed, and the run ends with exit 3. A failure at any earlier step removes the staging directory and nothing else.
+8. **Adds the Step 2 pointers**, then prints the hand-off facts and the Step 4 commands. A `README.md` or `llms.txt` that is not UTF-8, or that is a link leading out of the repository, is left alone and named in a `handoff:` line. Nothing is written through such a link, and a `LICENSE` that is one is refused before the run starts, since its text would be copied into `.linkml/`.
 
 ### The root run
 
@@ -83,9 +84,27 @@ Always through the host's own environment, never through a `linkml-lint` or `gen
 
 A schema found outside any project can be given the sidecar's toolchain without moving it. `--adopt <file>` installs the sidecar with no dummy, sets the slug from the file's stem and the id from the file, and points `config.public.mk`'s `LINKML_SCHEMA_SOURCE_DIR` at the file's folder, relative to `.linkml/`. Every recipe derives its paths from that one line, so lint, the generators, the docs and the tests read the schema where it is. The file is never moved, copied, linked or edited.
 
-It must sit in a folder of its own below the root. `just lint` lints every YAML file in that folder, so a schema at the root would have the whole repository linted. The recipes take the folder's name unquoted, so a name with a space or a shell character is refused too. The hand-off says that the folder is linted whole, so a vendored copy or a data file goes elsewhere.
+It may sit anywhere outside `.linkml/` and `.lokf/`, the host's root included. The template's `just lint` names the schema's folder, and `linkml-lint` then reads every YAML file below it: the host's data, a vendored schema, or at the root the whole repository. So the scaffold changes that one line of `.linkml/justfile` to name the schema file. `just lint` then reads the file and the modules it imports, and a module that nothing imports is not linted. `--repair justfile` makes the same change in a sidecar an earlier release laid. The recipes take the folder's name unquoted, so a name with a space or a shell character is refused.
 
 The folder the template expects, `src/<slug>/schema/`, holds a README that says where the schema is, and no data: the host's classes are not the dummy's, so the hand-off asks for one example per class. The file must be `<slug>.yaml`, because the template names the schema after the slug and reads `.yaml`. `--adopt` refuses a file inside `.lokf/`, a KTL knowledge bundle's folder, which KTL maintains.
+
+## Check and update
+
+`--check` reads a finished sidecar, or a project the scaffold laid at the root, and writes nothing. Each fact is a `handoff:` line, and each thing the skill can put right is a `next:` line with its option:
+
+| Line | It says | Put right by |
+| --- | --- | --- |
+| `template:` | where the version the answers record stands against the pin: at it, behind, ahead, or no released tag | `--update`, when it is behind at a version the scaffold lists a commit for |
+| `preflight:` | whether `.linkml/scripts/linkml-preflight.sh` is this skill's copy, one an earlier release wrote, missing, or neither | `--repair scripts/linkml-preflight.sh`; a copy that is neither is an edit, or a later release's, and stays |
+| `missing:` | the files the skill lays in a sidecar that are gone | `--repair <file>` |
+| `license:` | `.linkml/LICENSE` differs from the host's license | delete it, then `--repair LICENSE` |
+| `recipes:` | `project.justfile` lacks the doorway or the `merged` recipe | `--repair project.justfile` |
+| `generators:` | the settings are still in `config.yaml`, or a `config.yaml` sits beside the `generators.yaml` the recipes read | `--repair generators.yaml`, once a person agrees, for the first; for the second, compare the two and delete `config.yaml` |
+| `lint:` | an adopted schema's lint line names the folder | `--repair justfile` |
+
+`--update` moves a finished project's template to the pin with `copier update --trust --defaults --vcs-ref <the pinned commit>`. Copier renders two versions for that: the one the answers record, to tell the project's changes from the template's, and the pinned one. So the scaffold first checks both tags on the address the answers record: the pinned tag against the pinned commit, and the recorded tag against the commit the scaffold lists for it (`KNOWN_TAGS` in `linkml-scaffold.py`). It refuses a version it does not list a commit for. It runs only where the project is committed and unchanged, since copier compares against what is committed, and the diff should hold the update alone.
+
+Afterwards it copies the host's license again when copier removed `.linkml/LICENSE`, keeps an adopted schema's lint line on the file, replaces a preflight an earlier release wrote, and names any file left with a conflict. Nothing is committed: read the diff, run the gate, and commit it with `uv.lock` and `.copier-answers.yml`. The update moves the template only; `uv lock --upgrade-package linkml-runtime --upgrade-package linkml` in the project moves LinkML itself. `just update` remains the template's own recipe: it moves to the template's newest tag, which nothing checks.
 
 ## An older sidecar beside a KTL bundle
 

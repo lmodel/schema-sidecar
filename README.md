@@ -35,7 +35,7 @@ Then open your agent in a repository and say, in turn:
 
 | Skill | What it does | Runs |
 | --- | --- | --- |
-| `linkml-sidecar` | Installs the project from linkml-project-copier at a verified pin, around a dummy schema or a schema the repository already holds, and repairs a file it owns | once |
+| `linkml-sidecar` | Installs the project from linkml-project-copier at a verified pin, around a dummy schema or a schema the repository already holds; later it checks the project against the pin, restores a missing file and moves the template to a new pin | once |
 | `linkml-author` | Turns the dummy into the repository's model, and keeps any LinkML schema linted, generated, documented and tested | often |
 
 ## Where the project goes
