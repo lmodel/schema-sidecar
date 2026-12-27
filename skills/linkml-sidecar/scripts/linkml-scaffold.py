@@ -64,9 +64,9 @@ records and the pinned one, so both tags are first seen to name the commits
 listed here and in the driver.
 
 The host is somebody's repository, and its names, links and files are data.
-No line is started by a value read from it, nothing is written through a link
-that leads out of it, and copier is given the pinned commit, so no folder or
-tag of the host's choosing stands in for the template.
+A value read from it cannot start a line, and nothing is written through a
+link that leads out of it. Copier is given the pinned commit, so a folder or
+a tag of the host's choosing cannot stand in for the template.
 
 Every line it prints starts with `scaffold:`, `handoff:` or `next:`, so a
 skill can read it back. `--dry-run` prints the same lines and writes
@@ -685,7 +685,7 @@ def shadowed(base, src):
 
 
 def tag_commit(local, src, ref):
-    """The commit a tag names on a template source, or "" when the source holds no such tag.
+    """The commit a tag names on a template source, or "" when the source does not hold that tag.
 
     A clone on disk, or a bare repository, is asked directly, and any other
     address through git ls-remote. None is a plain folder on disk, which has
@@ -1738,7 +1738,7 @@ def repair(host, facts, target, dry):
             raise Refused(3, f"{reason}; --repair writes nothing through a link, so remove the link first")
         source = license_source(host)
         if target_path.is_file():
-            # A license is compared by its bytes, since a host's may be in any encoding; a line ending alone is no difference.
+            # A license is compared by its bytes, since a host's may be in any encoding; a line ending alone does not count as a difference.
             wanted = source.read_bytes() if source else render(read(TEMPLATES / "linkml" / "LICENSE.missing"), facts).encode("utf-8")
             kept(target_path, target_path.read_bytes().replace(b"\r\n", b"\n") == wanted.replace(b"\r\n", b"\n"))
         else:
@@ -1792,7 +1792,7 @@ def version_of(tag):
 
 
 def template_state(recorded, ref):
-    """Where the template version a project records stands against the pin: at, behind, ahead, or unknown when either is no released version."""
+    """Where the template version a project records stands against the pin: at, behind, ahead, or unknown when either is not a released version."""
     if recorded == ref:
         return "at"
     have, want = version_of(recorded), version_of(ref)
@@ -1966,7 +1966,7 @@ def after_update(host, project, kind, facts, recorded, ref):
         say("handoff", f"copier recorded _commit: {now or 'nothing'}, not {ref}; read {where}.copier-answers.yml before going on")
     if kind == "sidecar":
         if not (project / "LICENSE").exists():
-            # The template writes no LICENSE once the answers name an existing license file, so copier removes the one it wrote before.
+            # The template does not write a LICENSE once the answers name an existing license file, so copier removes the one it wrote before.
             say("scaffold", f"copier removed {SIDECAR}/LICENSE: the pinned template writes none beside a license file the answers name; the host's is copied again")
             preseed_license_only(host, facts, False)
         justfile = project / "justfile"
