@@ -29,6 +29,10 @@ makes it start a child process, write both process ids to the file and then
 wait, as a copier does whose network never answers. On an update,
 FAKE_COPIER_CONFLICT=1 leaves a conflict in pyproject.toml, and
 FAKE_COPIER_TEMPLATE_LINT=1 puts the template's own lint line back.
+FAKE_COPIER_PROBE=<file> makes an update first move the recorded tag in the
+template's source, as a source does that answers a second question with
+another commit. It then writes to the file what git answers in the
+environment the update was given.
 """
 
 import json
@@ -136,12 +140,44 @@ def recorded(ref):
     return ref
 
 
+def address(src):
+    """The address copier gives git for a template source: gh: is GitHub, git+ is dropped, and a path on disk is made absolute from the folder copier runs in."""
+    if src.startswith("gh:"):
+        return "https://github.com/" + src[3:].lstrip("/") + ("" if src.endswith(".git") else ".git")
+    if src.startswith("git+"):
+        return src[4:]
+    path = Path(src).expanduser()
+    return path.absolute().as_posix() if path.exists() else src
+
+
+def probe(report):
+    """Move the recorded tag in the template's source to its newest commit, then write down what git answers for that tag, and for another address."""
+    answers = parse_answers(".copier-answers.yml")
+    where, tag = address(answers["_src_path"]), answers["_commit"]
+    source = where[len("file://") :] if where.startswith("file://") else where
+
+    def git(*args):
+        done = subprocess.run(["git", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
+        return {"rc": done.returncode, "out": done.stdout.strip(), "err": done.stderr.strip()}
+
+    seen = {
+        "moved": git("-C", source, "update-ref", f"refs/tags/{tag}", "HEAD")["rc"] == 0,
+        "source_now": git("-C", source, "rev-parse", f"refs/tags/{tag}")["out"],
+        "given": git("ls-remote", "--tags", "--", where, f"refs/tags/{tag}"),
+        "elsewhere": git("ls-remote", "--", "https://example.invalid/elsewhere.git"),
+        "env": {name: os.environ.get(name) for name in ("GIT_ALLOW_PROTOCOL", "COPIER_CACHE_DIR")},
+    }
+    Path(report).write_text(json.dumps(seen), encoding="utf-8")
+
+
 def update(args):
     ref = recorded(args[args.index("--vcs-ref") + 1])
     answers = Path(".copier-answers.yml")
     if not answers.is_file():
         print("fake copier: no .copier-answers.yml in this folder", file=sys.stderr)
         return 1
+    if os.environ.get("FAKE_COPIER_PROBE"):
+        probe(os.environ["FAKE_COPIER_PROBE"])
     lines = [f"_commit: {ref}" if line.startswith("_commit:") else line for line in answers.read_text(encoding="utf-8").splitlines()]
     answers.write_text("\n".join(lines) + "\n", encoding="utf-8")
     data = parse_answers(args[args.index("--data-file") + 1]) if "--data-file" in args else {}

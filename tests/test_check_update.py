@@ -2,14 +2,19 @@
 
 --check reads and writes nothing. --update has copier move the project to the
 template the skill pins, on a committed and unchanged tree, after it has
-checked both versions copier renders. The fast tests run tests/fake_copier.py,
-which does to a sidecar what the real copier was seen to do from v0.4.2 to
-v0.5.0. The slow test runs the real one over those two versions.
+fetched the template once and checked both versions copier renders in that
+copy. The fast tests run tests/fake_copier.py, which does to a sidecar what the
+real copier was seen to do from v0.4.2 to v0.5.0. The slow tests run the real
+one over those two versions.
 """
 
 from __future__ import annotations
 
+import json
+import shlex
 import sys
+import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -41,6 +46,22 @@ def sidecar(tmp_path, old=False, adopt=None):
     assert result, result.out
     commit(host)
     return host
+
+
+def two_versions(root):
+    """A git clone that stands for the template, with a commit and a tag for the version before the pin and for the pin: (its folder, the two commits)."""
+    clone = root / "template"
+    write(clone / "copier.yml", "_min_copier_version: '9'\n")
+    git = Git(clone)
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-q", "-m", "one")
+    git("tag", "v0.4.2")
+    old = git("rev-parse", "HEAD").strip()
+    write(clone / "copier.yml", "_min_copier_version: '9.4'\n")
+    git("commit", "-q", "-am", "two")
+    git("tag", "v0.5.0")
+    return clone, old, git("rev-parse", "HEAD").strip()
 
 
 def check(host, *args, env=None):
@@ -130,6 +151,17 @@ def test_check_says_where_any_recorded_version_stands(tmp_path, recorded, needle
     result = check(host)
     assert result and matches(result.out, needle), result.out
     assert not matches(result.out, r"^next: linkml-scaffold\.sh --update"), result.out
+
+
+def test_check_says_when_the_answers_file_is_not_in_the_form_copier_writes(tmp_path):
+    host = sidecar(tmp_path, old=True)
+    answers = host / ".linkml" / ".copier-answers.yml"
+    write(answers, read(answers) + "_src_path: https://git.example/another.git\n")
+    before = tree(host)
+    result = check(host)
+    assert result, result.out
+    assert matches(result.out, r"^handoff: template: \S*\.linkml/\.copier-answers\.yml names _src_path twice \(line \d+\): .*; --update refuses the project as it is$"), result.out
+    assert not matches(result.out, r"^next: linkml-scaffold\.sh --update") and tree(host) == before, result.out
 
 
 def test_check_and_update_need_a_finished_project_and_run_alone(tmp_path):
@@ -247,6 +279,9 @@ def test_a_dry_run_of_an_update_prints_the_command_and_changes_nothing(tmp_path)
         ("ahead", 3, "ahead of this skill's pin"),
         ("unlisted", 3, "this skill lists no commit for it"),
         ("secret", 2, "the _src_path the answers record holds a user name or a password"),
+        ("twice", 3, "names _src_path twice (line "),
+        ("quoted", 3, "is not an `answer: value` line, which is not the form copier writes"),
+        ("folded", 3, "records no _src_path as one plain string on its line"),
     ],
 )
 def test_update_refuses_a_project_it_cannot_move_safely(tmp_path, spoil, code, needle):
@@ -258,7 +293,17 @@ def test_update_refuses_a_project_it_cannot_move_safely(tmp_path, spoil, code, n
     elif spoil == "untracked":
         write(side / "notes.txt", "mine\n")
     else:
-        change = {"ahead": ("_commit: v0.4.2", "_commit: v9.9.9"), "unlisted": ("_commit: v0.4.2", "_commit: v0.3.0"), "secret": ("gh:linkml/linkml-project-copier", "https://alice:s3cret@git.example/linkml-project-copier.git")}[spoil]
+        ours = "_src_path: gh:linkml/linkml-project-copier\n"
+        change = {
+            "ahead": ("_commit: v0.4.2", "_commit: v9.9.9"),
+            "unlisted": ("_commit: v0.4.2", "_commit: v0.3.0"),
+            "secret": ("gh:linkml/linkml-project-copier", "https://alice:s3cret@git.example/linkml-project-copier.git"),
+            # A YAML parser takes the last of two entries, reads a quoted name, and joins a value's lines: three ways to hand copier an address nobody checked.
+            "twice": (ours, ours + "_src_path: https://git.example/another.git\n"),
+            "quoted": (ours, '"_src_path": https://git.example/another.git\n'),
+            "folded": (ours, "_src_path:\n  https://git.example/another.git\n"),
+        }[spoil]
+        assert change[0] in read(answers)
         write(answers, read(answers).replace(*change))
         commit(host, "changed answers")
     before = tree(side)
@@ -300,18 +345,7 @@ def test_update_keeps_an_adopted_schemas_lint_recipe_on_the_file(tmp_path):
 def test_update_checks_both_versions_copier_renders(tmp_path, monkeypatch, capsys):
     """The pinned tag is checked against the pinned commit, and the recorded tag against the commit the skill lists for it."""
     mod = load_scaffold_module()
-    clone = tmp_path / "template"
-    write(clone / "copier.yml", "_min_copier_version: '9'\n")
-    git = Git(clone)
-    git("init", "-q")
-    git("add", "-A")
-    git("commit", "-q", "-m", "one")
-    git("tag", "v0.4.2")
-    old = run(["git", "-C", clone, "rev-parse", "HEAD"]).out.strip()
-    write(clone / "copier.yml", "_min_copier_version: '9.4'\n")
-    git("commit", "-q", "-am", "two")
-    git("tag", "v0.5.0")
-    new = run(["git", "-C", clone, "rev-parse", "HEAD"]).out.strip()
+    clone, old, new = two_versions(tmp_path)
     host = make_host(tmp_path / "host")
     env = {"LINKML_TEMPLATE_SRC": str(clone), "LINKML_TEMPLATE_SKIP_PIN_CHECK": "0"}
     assert scaffold(host, env={**env, "LINKML_TEMPLATE_REF": "v0.4.2", "LINKML_TEMPLATE_SHA": old})
@@ -328,6 +362,90 @@ def test_update_checks_both_versions_copier_renders(tmp_path, monkeypatch, capsy
     out = capsys.readouterr().out
     assert f"pin verified: v0.5.0 is {new[:12]} in {clone.resolve()}" in out and f"recorded version verified: v0.4.2 is {old[:12]} in {clone.resolve()}" in out, out
     assert f"--vcs-ref {new} " in out and "_commit: v0.5.0" in read(host / ".linkml" / ".copier-answers.yml"), out
+
+
+@pytest.mark.parametrize("spelling", ["address", "path", "relative"])
+def test_update_has_copier_read_the_copy_that_was_checked(tmp_path, monkeypatch, capsys, spelling):
+    """A source may answer the check with one commit and a fetch a moment later with another. The template is fetched once, and git, as copier runs it, is given that copy and no other address."""
+    mod = load_scaffold_module()
+    clone, old, new = two_versions(tmp_path)
+    host = make_host(tmp_path / "host")
+    src = f"git+file://{clone.as_posix()}" if spelling == "address" else str(clone)
+    env = {"LINKML_TEMPLATE_SRC": src, "LINKML_TEMPLATE_SKIP_PIN_CHECK": "0"}
+    assert scaffold(host, env={**env, "LINKML_TEMPLATE_REF": "v0.4.2", "LINKML_TEMPLATE_SHA": old})
+    answers = host / ".linkml" / ".copier-answers.yml"
+    recorded = src if spelling == "address" else str(clone.resolve())
+    if spelling == "relative":
+        # From .linkml/, the folder copier runs in.
+        write(answers, read(answers).replace(f"_src_path: {recorded}\n", "_src_path: ../../template\n"))
+        recorded = "../../template"
+    assert f"_src_path: {recorded}\n" in read(answers)
+    commit(host)
+    report = tmp_path / "probe.json"
+    monkeypatch.setattr(mod, "KNOWN_TAGS", {"v0.4.2": old})
+    pinned = {"LINKML_TEMPLATE_REF": "v0.5.0", "LINKML_TEMPLATE_SHA": new, "LINKML_TEMPLATE_SKIP_PIN_CHECK": "0", "FAKE_COPIER_PROBE": str(report)}
+    # A dry run fetches and checks too, does not run copier, and leaves nothing behind.
+    before = tree(host)
+    assert in_process(monkeypatch, mod, "--host", host, "--update", "--dry-run", env=pinned) == 0
+    out = capsys.readouterr().out
+    assert f"recorded version verified: v0.4.2 is {old[:12]}" in out and matches(out, r"^scaffold: would run in .* update --trust --defaults"), out
+    assert not report.exists() and tree(host) == before and not list(Path(tempfile.gettempdir()).glob("linkml-template-*"))
+    assert in_process(monkeypatch, mod, "--host", host, "--update", env=pinned) == 0
+    out = capsys.readouterr().out
+    assert matches(out, r"^scaffold: the template was fetched once, into a copy of this run's own") and "another _src_path" not in out, out
+    seen = json.loads(read(report))
+    # By now the source's tag names the newer commit, and git still answers with the commit that was checked.
+    assert seen["moved"] and seen["source_now"] == new, seen
+    assert seen["given"]["rc"] == 0 and seen["given"]["out"].split() == [old, "refs/tags/v0.4.2"], seen
+    assert seen["elsewhere"]["rc"] != 0 and "not allowed" in seen["elsewhere"]["err"], seen
+    # Copier's own clone went into the run's folder too, and the folder is gone.
+    assert seen["env"]["GIT_ALLOW_PROTOCOL"] == "file" and not Path(seen["env"]["COPIER_CACHE_DIR"]).parent.exists(), seen
+    assert "_commit: v0.5.0" in read(answers) and f"_src_path: {recorded}\n" in read(answers)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("spelling", ["address", "path"])
+def test_the_real_copier_renders_the_version_that_was_checked_though_its_tag_moves(tmp_path, spelling):
+    """copier update renders the recorded version again, from its tag. Here the tag moves, once the scaffold has checked it, to a commit whose template runs a command."""
+    src = template_src()
+    if src is None:
+        pytest.fail("no template clone: set LINKML_TEMPLATE_SRC or clone the pinned tag into .template-cache/linkml-project-copier")
+    if not have("uv"):
+        pytest.fail("uv not installed")
+    source = tmp_path / ("template.git" if spelling == "address" else "template")
+    cloned = run(["git", "clone", "-q", "--no-local", *(["--bare"] if spelling == "address" else []), src, source])
+    assert cloned, cloned.out
+    given = f"git+file://{source.as_posix()}" if spelling == "address" else str(source)
+    host = make_host(tmp_path / "host")
+    env = {"LINKML_TEMPLATE_SRC": given, "LINKML_TEMPLATE_SKIP_PIN_CHECK": "0"}
+    result = scaffold(host, env={**env, **OLD}, fake=False)
+    assert result, result.out
+    commit(host)
+    # The other commit is the old version with a task added. A branch keeps it until copier starts.
+    marker = tmp_path / "a-task-ran"
+    work = tmp_path / "work"
+    cloned = run(["git", "clone", "-q", "--no-local", source, work])
+    assert cloned, cloned.out
+    git = Git(work)
+    git("checkout", "-q", "v0.4.2")
+    with open(work / "copier.yaml", "a", encoding="utf-8") as handle:
+        handle.write(f'\n_tasks:\n  - "touch {marker}"\n')
+    git("commit", "-q", "-am", "a task")
+    git("push", "-q", "origin", "HEAD:refs/heads/moved")
+    wrapper = write(
+        tmp_path / "copier.sh",
+        "#!/usr/bin/env bash\n"
+        f"git -C {shlex.quote(str(source))} update-ref refs/tags/v0.4.2 refs/heads/moved || exit 9\n"
+        'exec uvx --from "copier>=9.4.0,<10" --with jinja2-time copier "$@"\n',
+    )
+    result = bash(SCAFFOLD, "--host", str(host), "--update", env={**env, "LINKML_COPIER": f"bash {wrapper}"})
+    assert result, result.out
+    now = run(["git", "-C", source, "rev-parse", "v0.4.2^{commit}"]).out.strip()
+    assert now != OLD["LINKML_TEMPLATE_SHA"], "the tag did not move, so this run proved nothing"
+    assert not marker.exists(), "copier rendered the commit the tag moved to"
+    ref, _ = pin()
+    assert f"_commit: {ref}" in read(host / ".linkml" / ".copier-answers.yml")
+    assert matches(result.out, r"^scaffold: the template was fetched once, into a copy of this run's own") and "another _src_path" not in result.out, result.out
 
 
 @pytest.mark.slow

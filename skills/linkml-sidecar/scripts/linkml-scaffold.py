@@ -60,8 +60,9 @@ here writes there, and a schema inside it is never adopted.
 On a finished project, `--check` says how it differs from what this skill
 lays down now and writes nothing, and `--update` has copier move it to the
 pinned template. Copier renders two versions for that, the one the project
-records and the pinned one, so both tags are first seen to name the commits
-listed here and in the driver.
+records and the pinned one. So the template is fetched once, into a copy of
+this run's own. Both tags are seen there to name the commits listed here and
+in the driver, and copier reads that copy, with its git kept off the network.
 
 The host is somebody's repository, and its names, links and files are data.
 A value read from it cannot start a line, and nothing is written through a
@@ -248,6 +249,22 @@ SIDECAR_ANSWERS = 'existing_license_file: "LICENSE"\nadd_example: false\ngh_acti
 # How long copier may run, in seconds. A copy takes well under a minute; a run
 # that lasts this long is waiting on something that will not come.
 COPIER_TIMEOUT = 600
+# How long git may take to fetch the template for --update, in seconds.
+FETCH_TIMEOUT = 300
+# A line of a copier answers file that starts at the margin: `answer: value`.
+ANSWER_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*):(?: (.*))?$")
+# What YAML 1.1 reads as something other than a string when it stands without quotes: a number, a date, true or false, null.
+NOT_A_STRING = re.compile(
+    r"^(?:[-+]?(?:0b[01_]+|0x[0-9a-fA-F_]+|0[0-7_]+|0|[1-9][0-9_]*)"
+    r"|[-+]?[1-9][0-9_]*(?::[0-5]?[0-9])+"
+    r"|[-+]?[0-9][0-9_]*\.[0-9_]*(?:[eE][-+][0-9]+)?"
+    r"|\.[0-9][0-9_]*(?:[eE][-+][0-9]+)?"
+    r"|[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+\.[0-9_]*"
+    r"|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)"
+    r"|[0-9]{4}-[0-9]{2}-[0-9]{2}"
+    r"|[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:[Tt]| +)[0-9]{1,2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]*)?(?: *(?:Z|[-+][0-9]{1,2}(?::[0-9]{2})?))?"
+    r"|yes|Yes|YES|no|No|NO|true|True|TRUE|false|False|FALSE|on|On|ON|off|Off|OFF|~|null|Null|NULL|=|<<)$"
+)
 # What ends a line or would start a new one, and the characters that drive a
 # terminal or turn the text around them: the two control sets, and the
 # direction marks.
@@ -389,12 +406,13 @@ def quiet_git():
     return {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "", "SSH_ASKPASS_REQUIRE": "never", "GCM_INTERACTIVE": "never"}
 
 
-def run_tool(cmd, cwd=None, timeout=None):
+def run_tool(cmd, cwd=None, timeout=None, env=None):
     """Run git or copier with no prompt and wait for it: (exit code, output, errors).
 
     The tool gets a session of its own, so it has no terminal to ask on.
     Whatever ends the wait early (the time limit, a signal, Ctrl-C) stops the
-    tool and every process it started, and is then passed on.
+    tool and every process it started, and is then passed on. `env` adds to
+    the environment the tool is given.
     """
     proc = subprocess.Popen(
         cmd,
@@ -404,7 +422,7 @@ def run_tool(cmd, cwd=None, timeout=None):
         stderr=subprocess.PIPE,
         encoding="utf-8",
         errors="replace",
-        env=quiet_git(),
+        env={**quiet_git(), **(env or {})},
         start_new_session=os.name == "posix",
     )
     try:
@@ -475,6 +493,53 @@ def answers_value(path, key):
         return ""
     m = re.search(rf"^{re.escape(key)}:\s*(.*)$", text, re.M)
     return m.group(1).strip().strip("\"'") if m else ""
+
+
+def plain_scalar(value):
+    """A YAML value on one line as the string a parser reads there, or None when it is anything but a plain or a simply quoted string."""
+    if len(value) >= 2 and value[0] == value[-1] == "'" and "'" not in value[1:-1].replace("''", ""):
+        return value[1:-1].replace("''", "'")
+    if len(value) >= 2 and value[0] == value[-1] == '"' and '"' not in value[1:-1] and "\\" not in value:
+        return value[1:-1]
+    if not value or value[0] in "-?:,[]{}#&*!|>'\"%@`" or ": " in value or " #" in value or value.endswith(":"):
+        return None
+    return None if NOT_A_STRING.match(value) else value
+
+
+def plain_answers(path):
+    """What a copier answers file records, read as copier reads it: {answer: value}, with None for a value that is not one plain string on its line.
+
+    copier update takes the template's address and version from this file
+    with a YAML parser, and --update checks those two before copier runs. A
+    YAML file can name an answer twice, or spell it in a way a reader of
+    lines misses, and the parser then takes another value than the one that
+    was checked. So the file is held to the form copier writes: each line
+    that starts at the margin is a comment or `answer: value`, and each
+    answer is there once. Any other file is refused.
+    """
+    try:
+        text = Path(path).read_bytes().decode("utf-8").replace("\r\n", "\n")
+    except (OSError, UnicodeDecodeError):
+        raise Refused(3, f"{shown(path)} cannot be read as UTF-8 text, so nothing says which template the project came from")
+    if re.search(r"[\x00-\x09\x0b-\x1f\x7f\x85\u2028\u2029\ufeff]", text):
+        raise Refused(3, f"{shown(path)} holds a tab, a control character or a line break of another kind, and copier writes none of them there")
+    answers, last, runs_on = {}, None, set()
+    for number, line in enumerate(text.split("\n"), 1):
+        if not line.strip(" ") or line.startswith("#"):
+            continue
+        if line.startswith(" "):
+            if last is None:
+                raise Refused(3, f"{shown(path)} line {number} is indented under no answer, which is not the form copier writes")
+            runs_on.add(last)
+            continue
+        found = ANSWER_LINE.match(line)
+        if not found:
+            raise Refused(3, f"{shown(path)} line {number} is not an `answer: value` line, which is not the form copier writes")
+        last = found.group(1)
+        if last in answers:
+            raise Refused(3, f"{shown(path)} names {last} twice (line {number}): a YAML parser takes the last, and a reader of lines the first")
+        answers[last] = plain_scalar((found.group(2) or "").strip(" "))
+    return {key: None if key in runs_on else value for key, value in answers.items()}
 
 
 # ---- facts -----------------------------------------------------------------
@@ -684,6 +749,85 @@ def shadowed(base, src):
     return None
 
 
+def template_place(base, src):
+    """Where a template source is on disk, or None for an address git reads. A host path named like that address is refused."""
+    local = local_template(base, src)
+    if local is None:
+        name = shadowed(base, src)
+        if name:
+            raise Refused(3, f"the repository holds a path named like the template's address ({name}), which copier would read in place of the remote; remove or rename it")
+    return local
+
+
+def fetch_template(base, src, into):
+    """Fetch a template source once, its branches and tags, into a bare repository under `into`, and return that repository.
+
+    --update checks both versions in this copy and has copier read it. A
+    source can then not answer the check with one commit and the fetch a
+    moment later with another.
+    """
+    local = template_place(base, src)
+    if local is not None and not ((local / ".git").exists() or ((local / "HEAD").is_file() and (local / "objects").is_dir())):
+        raise Refused(3, f"the answers record a template folder that is no git clone ({local}); copier cannot update from it")
+    address = str(local) if local else template_url(src)
+    copy = into / "template.git"
+    try:
+        code, _out, err = run_tool(["git", "clone", "--quiet", "--bare", "--no-local", "--", address, str(copy)], timeout=FETCH_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise Refused(2, f"git clone {address} gave no answer in {FETCH_TIMEOUT} s")
+    except OSError as exc:
+        raise Refused(2, f"git could not be run: {exc}")
+    if code != 0:
+        raise Refused(2, f"git could not fetch the template from {address}: {err.strip()[-300:]}")
+    return copy
+
+
+def read_only_from(copy, base, src, into):
+    """The environment in which git, as copier runs it, reads the template from this run's copy.
+
+    git is told to read the copy wherever it is given the template's address
+    (url.<copy>.insteadOf), in each spelling copier may use for it, and is
+    allowed local files only. An address in a spelling this list misses is
+    then refused, where git would otherwise fetch it again. Copier keeps its
+    own clone under `into` too. git reads configuration from the environment
+    from 2.31 on; an older one fails on the address, and fetches nothing.
+    """
+    local = local_template(base, src)
+    if local:
+        given = Path(os.path.expanduser(src))
+        given = given if given.is_absolute() else Path(base) / given
+        names = [local.as_posix(), str(local), given.as_posix(), str(given), os.path.abspath(str(given))]
+    else:
+        url = template_url(src)
+        names = [url, url + ".git"] if url.startswith("https://") and not url.endswith(".git") else [url]
+    names = list(dict.fromkeys(names))
+    try:
+        first = int(os.environ.get("GIT_CONFIG_COUNT", "") or 0)
+    except ValueError:
+        first = 0
+    env = {"GIT_CONFIG_COUNT": str(first + len(names)), "GIT_ALLOW_PROTOCOL": "file", "COPIER_CACHE_DIR": str(into / "cache")}
+    for at, name in enumerate(names, first):
+        env[f"GIT_CONFIG_KEY_{at}"] = f"url.{copy.as_posix()}.insteadOf"
+        env[f"GIT_CONFIG_VALUE_{at}"] = name
+    return env
+
+
+def remove_tree(folder):
+    """Remove a folder this run made, with the read-only files git writes for its objects."""
+
+    def writable(func, target, _exc):
+        try:
+            os.chmod(target, 0o700)
+            func(target)
+        except OSError:
+            pass
+
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(folder, onexc=writable)
+    else:
+        shutil.rmtree(folder, onerror=writable)
+
+
 def tag_commit(local, src, ref):
     """The commit a tag names on a template source, or "" when the source does not hold that tag.
 
@@ -802,26 +946,23 @@ def record_source(stage, record, ref):
     say("scaffold", f"answers name {record['source']} at {ref}, as a clone's would; the files came from the carried copy")
 
 
-def check_pin(base, src, ref, sha, skip):
+def check_pin(base, src, ref, sha, skip, copy=None):
     """Check that the tag still names the pinned commit; return the source and the ref copier is given.
 
     A source on disk is read from the folder copier runs in, so a relative
     path names the same folder to the check and to copier. Once the check
     passes, copier is given the commit and not the tag. The files it renders
     are then the ones that were read, whatever the source answers for the tag
-    a moment later.
+    a moment later. With `copy`, a repository fetch_template made, the tag is
+    read there.
     """
-    local = local_template(base, src)
-    if local is None:
-        name = shadowed(base, src)
-        if name:
-            raise Refused(3, f"the repository holds a path named like the template's address ({name}), which copier would read in place of the remote; remove or rename it")
+    local = template_place(base, src)
     source = str(local) if local else src
     where = f"in {local}" if local else f"on {template_url(src)}"
     if skip:
         say("handoff", f"pin check skipped for {source} (asked): copier reads the tag {ref} as the source has it now")
         return source, ref
-    commit = tag_commit(local, src, ref)
+    commit = tag_commit(copy or local, src, ref)
     if commit is None:
         say("handoff", f"pin unverified: {local} is not a git clone, so nothing says it is {ref}; copier copies the folder as it is")
         return source, ref
@@ -832,11 +973,11 @@ def check_pin(base, src, ref, sha, skip):
     return source, sha
 
 
-def check_recorded(base, src, recorded):
+def check_recorded(base, src, recorded, copy=None):
     """The version a project records must still be the commit KNOWN_TAGS lists for it, since copier update renders that version again."""
     local = local_template(base, src)
     where = f"in {local}" if local else f"on {template_url(src)}"
-    commit = tag_commit(local, src, recorded)
+    commit = tag_commit(copy or local, src, recorded)
     if commit is None:
         raise Refused(3, f"the answers record a template folder that is no git clone ({local}); copier cannot update from it")
     if commit != KNOWN_TAGS[recorded]:
@@ -1812,9 +1953,15 @@ def check(host, ref):
     where = f"the sidecar in {SIDECAR}/" if kind == "sidecar" else "the project at the root"
     say("scaffold", f"checking {where} against this skill, which pins the template at {ref}; nothing is written")
     todo = []
-    recorded = answers_value(project / ".copier-answers.yml", "_commit")
-    state = template_state(recorded, ref)
-    if state == "at":
+    try:
+        recorded = plain_answers(project / ".copier-answers.yml").get("_commit") or ""
+        state = template_state(recorded, ref)
+    except Refused as exc:
+        recorded, state = "", "unread"
+        say("handoff", f"template: {exc}; --update refuses the project as it is")
+    if state == "unread":
+        pass
+    elif state == "at":
         say("handoff", f"template: at the pin ({ref})")
     elif state == "behind" and recorded in KNOWN_TAGS:
         say("handoff", f"template: {recorded}, behind the pin ({ref})")
@@ -1886,16 +2033,22 @@ def update(host, given, ref, sha, dry, skip):
     """--update: move a finished project's template to the pin with copier update.
 
     Copier renders the recorded version and the pinned one, and carries the
-    project's own changes from the first to the second. Both are checked
-    first: the pinned tag against the pinned commit, and the recorded tag
-    against the commit this skill lists for it. Copier wants the project
-    committed and unchanged, and so does a person who is to read the diff.
+    project's own changes from the first to the second. It takes the
+    template's address and the recorded version from the answers file, so
+    that file is read here as copier reads it (plain_answers). The template
+    is then fetched once, into a repository of this run's own. Both versions
+    are checked there, the pinned tag against the pinned commit and the
+    recorded tag against the commit this skill lists for it, and copier is
+    made to read that copy, with its git kept off the network. Copier wants
+    the project committed and unchanged, and so does a person who is to read
+    the diff.
     """
     project, kind = finished(host)
     where = f"{SIDECAR}/" if kind == "sidecar" else "the root"
     rel = SIDECAR if kind == "sidecar" else "."
     answers = project / ".copier-answers.yml"
-    recorded = answers_value(answers, "_commit")
+    told = plain_answers(answers)
+    recorded = told.get("_commit") or ""
     state = template_state(recorded, ref)
     if state == "at":
         say("scaffold", f"nothing to do: the template in {where} is at the pin ({ref}); --check says what else this skill would put right")
@@ -1918,30 +2071,36 @@ def update(host, given, ref, sha, dry, skip):
     if dirty:
         more = ", ..." if len(dirty) > 5 else ""
         raise Refused(3, f"{len(dirty)} path(s) under {where} differ from what is committed ({', '.join(dirty[:5])}{more}); commit or stash them first, so the update's diff holds nothing else")
-    src = answers_value(answers, "_src_path")
+    src = told.get("_src_path")
     if not src:
-        raise Refused(3, f"{where}.copier-answers.yml records no _src_path, so copier has no template to read")
+        raise Refused(3, f"{where}.copier-answers.yml records no _src_path as one plain string on its line, so nothing says which template copier would read")
     src = checked_source(src, named="the _src_path the answers record")
     if given and given != src:
         say("handoff", f"LINKML_TEMPLATE_SRC is not used by --update: copier reads the template from the address the answers record ({src})")
     say("scaffold", f"update {where} from {recorded} to {ref}; template {src}")
-    _source, commit = check_pin(project, src, ref, sha, skip)
-    if not skip:
-        check_recorded(project, src, recorded)
     data = ["--data-file", "ANSWERS"] if kind == "sidecar" else []
-    cmd = copier_command() + ["update", "--trust", "--defaults", "--vcs-ref", commit, *data, "--quiet"]
-    say("scaffold", f"{'would run' if dry else 'run'} in {project}: {' '.join(shlex.quote(c) for c in cmd)}")
-    if dry:
-        return
-    answers_path = None
-    if data:
-        with tempfile.NamedTemporaryFile("w", suffix=".yml", prefix="linkml-answers-", delete=False, encoding="utf-8") as handle:
-            handle.write(SIDECAR_ANSWERS)
-            answers_path = handle.name
-        cmd[cmd.index("ANSWERS")] = answers_path
+    work, answers_path, reading = None, None, {}
     try:
+        if skip:
+            _source, commit = check_pin(project, src, ref, sha, True)
+        else:
+            work = Path(tempfile.mkdtemp(prefix="linkml-template-"))
+            copy = fetch_template(project, src, work)
+            _source, commit = check_pin(project, src, ref, sha, False, copy)
+            check_recorded(project, src, recorded, copy)
+            reading = read_only_from(copy, project, src, work)
+            say("scaffold", "the template was fetched once, into a copy of this run's own: copier reads both versions there, and its git is kept off the network")
+        cmd = copier_command() + ["update", "--trust", "--defaults", "--vcs-ref", commit, *data, "--quiet"]
+        say("scaffold", f"{'would run' if dry else 'run'} in {project}: {' '.join(shlex.quote(c) for c in cmd)}")
+        if dry:
+            return
+        if data:
+            with tempfile.NamedTemporaryFile("w", suffix=".yml", prefix="linkml-answers-", delete=False, encoding="utf-8") as handle:
+                handle.write(SIDECAR_ANSWERS)
+                answers_path = handle.name
+            cmd[cmd.index("ANSWERS")] = answers_path
         try:
-            code, out, err = run_tool(cmd, cwd=str(project), timeout=COPIER_TIMEOUT)
+            code, out, err = run_tool(cmd, cwd=str(project), timeout=COPIER_TIMEOUT, env=reading)
         except subprocess.TimeoutExpired:
             raise Refused(4, f"copier ran for {COPIER_TIMEOUT} s and was stopped; what it had written stays, and git restore brings the project back")
         except OSError as exc:
@@ -1949,21 +2108,29 @@ def update(host, given, ref, sha, dry, skip):
     finally:
         if answers_path:
             os.unlink(answers_path)
+        if work is not None:
+            remove_tree(work)
     if code != 0:
         raise Refused(4, f"copier failed ({code}): {(err or out).strip()[-2000:]}; git restore brings back what it changed")
     for line in (out + err).splitlines():
         if line.strip():
             say("scaffold", f"copier: {line.rstrip()}")
-    after_update(host, project, kind, facts, recorded, ref)
+    after_update(host, project, kind, facts, recorded, ref, src)
 
 
-def after_update(host, project, kind, facts, recorded, ref):
+def after_update(host, project, kind, facts, recorded, ref, src):
     """Put right what an update takes from this skill's own files, and say what is left for a person."""
     where = f"{SIDECAR}/" if kind == "sidecar" else "the root"
     rel = SIDECAR if kind == "sidecar" else "."
-    now = answers_value(project / ".copier-answers.yml", "_commit")
+    try:
+        told = plain_answers(project / ".copier-answers.yml")
+    except Refused:
+        told = {"_commit": answers_value(project / ".copier-answers.yml", "_commit"), "_src_path": src}
+    now = told.get("_commit") or ""
     if now != ref:
         say("handoff", f"copier recorded _commit: {now or 'nothing'}, not {ref}; read {where}.copier-answers.yml before going on")
+    if told.get("_src_path") != src:
+        say("handoff", f"copier recorded another _src_path than the one this run checked; read {where}.copier-answers.yml before going on")
     if kind == "sidecar":
         if not (project / "LICENSE").exists():
             # The template does not write a LICENSE once the answers name an existing license file, so copier removes the one it wrote before.
