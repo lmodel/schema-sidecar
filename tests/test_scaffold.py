@@ -355,17 +355,20 @@ def test_the_pin_is_checked_on_a_local_clone_too(tmp_path, capsys):
     git("commit", "-q", "-m", "template")
     git("tag", "v9.9.9")
     sha = run(["git", "-C", clone, "rev-parse", "HEAD"]).out.strip()
-    mod.check_pin(str(clone), "v9.9.9", sha, False)
+    host = tmp_path / "host"
+    host.mkdir()
+    # Once the tag is seen to name the pinned commit, copier is given the commit.
+    assert mod.check_pin(host, str(clone), "v9.9.9", sha, False) == (str(clone.resolve()), sha)
     assert "pin verified: v9.9.9" in capsys.readouterr().out
     with pytest.raises(mod.Refused) as caught:
-        mod.check_pin(str(clone), "v9.9.9", "0" * 40, False)
+        mod.check_pin(host, str(clone), "v9.9.9", "0" * 40, False)
     assert caught.value.code == 2 and "not the pinned" in str(caught.value)
     with pytest.raises(mod.Refused):
-        mod.check_pin(str(clone), "v0.0.1", sha, False)
+        mod.check_pin(host, str(clone), "v0.0.1", sha, False)
     plain = tmp_path / "plain"
     write(plain / "copier.yml", "{}\n")
-    mod.check_pin(str(plain), "v9.9.9", sha, False)
-    assert "pin unverified" in capsys.readouterr().out
+    assert mod.check_pin(host, str(plain), "v9.9.9", sha, False) == (str(plain.resolve()), "v9.9.9")
+    assert matches(capsys.readouterr().out, r"^handoff: pin unverified")
 
 
 @pytest.mark.parametrize(
@@ -661,8 +664,11 @@ def slow_host(tmp_path, adopt=None):
     host = make_host(tmp_path)
     facts = dict(FACTS)
     args = ("--adopt", adopt) if adopt else ()
-    result = scaffold(host, *args, facts=facts, env={"LINKML_TEMPLATE_SRC": src}, fake=False)
+    # The pin check runs here, so the real copier is given the commit and not the tag.
+    result = scaffold(host, *args, facts=facts, env={"LINKML_TEMPLATE_SRC": src, "LINKML_TEMPLATE_SKIP_PIN_CHECK": "0"}, fake=False)
     assert result, result.out
+    if os.path.exists(os.path.join(src, ".git")):
+        assert f"--vcs-ref {pin()[1]}" in result.out, result.out
     return host
 
 

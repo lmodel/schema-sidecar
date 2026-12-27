@@ -72,12 +72,21 @@ def test_a_value_with_quotes_is_json_quoted():
         ({"DOCS_URL": "acme.github.io/demo/"}, "DOCS_URL must start with"),
         ({"REPO_URL": "github.com/acme/demo"}, "REPO_URL must start with"),
         ({"SCHEMA_ID": "https://acme.github.io/demo"}, "code host"),
+        ({"SCHEMA_ID": "https://raw.githubusercontent.com/acme/demo/main/demo.yaml"}, "code host"),
+        ({"REPO_URL": "https://alice:s3cret@github.com/acme/demo"}, "REPO_URL holds a user name or a password"),
+        ({"DOCS_URL": "https://s3cret@acme.github.io/demo/"}, "DOCS_URL holds a user name or a password"),
+        ({"SCHEMA_ID": "https://[w3id.org/acme/demo"}, "SCHEMA_ID is not a well-formed address"),
+        ({"SCHEMA_ID": "https:///acme/demo"}, "SCHEMA_ID names no host"),
+        ({"DOCS_URL": "https://acme.example/de mo/"}, "DOCS_URL holds whitespace"),
+        ({"GITHUB_ORG": 'ac"me'}, "GITHUB_ORG holds a quote"),
     ],
 )
 def test_a_bad_fact_is_refused_with_its_name(change, needle):
     with pytest.raises(mod.Refused) as caught:
         mod.validate(facts(**change))
     assert caught.value.code == 2 and needle in str(caught.value)
+    # A fault in an address may be a password in it, so the answer never repeats one.
+    assert "s3cret" not in str(caught.value)
 
 
 def test_the_slug_is_a_python_package_name():
@@ -95,4 +104,7 @@ def test_render_substitutes_every_token_and_refuses_a_leftover():
 
 def test_the_template_url_forms():
     assert mod.template_url("gh:linkml/linkml-project-copier") == "https://github.com/linkml/linkml-project-copier.git"
+    assert mod.template_url("gh:/linkml/linkml-project-copier.git") == "https://github.com/linkml/linkml-project-copier.git"
+    assert mod.template_url("gl:acme/template") == "https://gitlab.com/acme/template.git"
+    assert mod.template_url("git+https://git.example/template") == "https://git.example/template"
     assert mod.template_url("/a/local/clone") == "/a/local/clone"

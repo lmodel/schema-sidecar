@@ -18,12 +18,17 @@ template's answer validators or write the files the scaffold never reads.
 
 FAKE_COPIER_FAIL=1 makes it exit 1 after writing nothing, and
 FAKE_COPIER_GIT=1 makes it leave a `.git` directory behind, as `just setup`
-would, so the scaffold's refusals can be tested.
+would, so the scaffold's refusals can be tested. FAKE_COPIER_HANG=<file>
+makes it start a child process, write both process ids to the file and then
+wait, as a copier does whose network never answers.
 """
 
 import json
 import os
+import re
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 JUSTFILE = """# A stand-in for the template's justfile: the variables the recipes and the
@@ -119,13 +124,20 @@ def main(argv):
     if os.environ.get("FAKE_COPIER_FAIL") == "1":
         print("fake copier: failing as asked", file=sys.stderr)
         return 1
+    if os.environ.get("FAKE_COPIER_HANG"):
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
+        Path(os.environ["FAKE_COPIER_HANG"]).write_text(f"{os.getpid()} {child.pid}\n", encoding="utf-8")
+        time.sleep(600)
     if not argv or argv[0] != "copy":
         print(f"fake copier: unexpected command {argv!r}", file=sys.stderr)
         return 2
     args = argv[1:]
     # A template folder with no git, as the package carries, comes with no
-    # --vcs-ref, and copier then records the folder and no commit.
+    # --vcs-ref, and copier then records the folder and no commit. Given a
+    # commit id, copier records the tag that names the commit.
     ref = args[args.index("--vcs-ref") + 1] if "--vcs-ref" in args else None
+    if ref and re.fullmatch(r"[0-9a-f]{40}", ref):
+        ref = os.environ.get("LINKML_TEMPLATE_REF", ref)
     answers_file = args[args.index("--data-file") + 1]
     positional = [a for i, a in enumerate(args) if not a.startswith("--") and args[i - 1] not in ("--vcs-ref", "--data-file")]
     src, dst = positional[-2], Path(positional[-1])
