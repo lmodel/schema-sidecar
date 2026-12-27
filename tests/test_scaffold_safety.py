@@ -19,7 +19,7 @@ import time
 
 import pytest
 
-from conftest import FACTS, FAKE_COPIER, REPO, SCAFFOLD, Git, bash, load_scaffold_module, make_host, matches, read, run, scaffold, write
+from conftest import FACTS, FAKE_COPIER, REPO, SCAFFOLD, Git, bash, load_scaffold_module, make_host, matches, read, run, scaffold, tree, write
 
 OURS = "_commit: v0.5.0\n_src_path: gh:linkml/linkml-project-copier\n"
 SCHEMA = "id: https://w3id.org/acme/demo\nname: demo\nprefixes:\n  linkml: https://w3id.org/linkml/\nimports:\n  - linkml:types\nclasses:\n  Thing:\n    attributes:\n      name:\n"
@@ -113,6 +113,30 @@ def test_a_bracket_in_the_schema_id_is_a_refusal_not_a_traceback(tmp_path):
     host = make_host(tmp_path)
     result = scaffold(host, facts={**FACTS, "SCHEMA_ID": "https://[w3id.org/acme/demo"})
     assert result.rc == 2 and "SCHEMA_ID is not a well-formed address" in result.out and "Traceback" not in result.out, result.out
+
+
+def test_repair_and_pointers_render_no_address_that_holds_a_password(tmp_path):
+    host = make_host(tmp_path)
+    assert scaffold(host)
+    (host / ".linkml" / "docs" / "about.md").unlink()
+    before = tree(host)
+    for option in (["--repair", "docs/about.md"], ["--pointers-only"]):
+        result = bash(SCAFFOLD, "--host", str(host), *option, env={**REPAIR_ENV, "REPO_URL": "https://alice:s3cret@github.com/acme/demo"})
+        assert result.rc == 2 and "REPO_URL holds a user name or a password before its host" in result.out and "s3cret" not in result.out, result.out
+    assert tree(host) == before
+
+
+def test_a_project_slug_changed_after_copier_wrote_it_builds_no_command(tmp_path):
+    """--check prints a --repair line to copy, with a path made from the slug the sidecar records."""
+    host = make_host(tmp_path)
+    assert scaffold(host)
+    answers = host / ".linkml" / ".copier-answers.yml"
+    assert "project_slug: demo\n" in read(answers)
+    write(answers, read(answers).replace("project_slug: demo\n", "project_slug: x;touch${IFS}pwned\n"))
+    for option in (["--check"], ["--repair", "README.md"], ["--pointers-only"]):
+        result = bash(SCAFFOLD, "--host", str(host), *option, env=REPAIR_ENV)
+        assert result.rc == 2 and "the sidecar's project_slug is not a Python package name" in result.out, result.out
+        assert not matches(result.out, r"^next: ") and "pwned" not in result.out, result.out
 
 
 def test_schema_dir_in_the_environment_makes_no_adoption(tmp_path):
@@ -247,6 +271,44 @@ def test_a_license_that_links_out_of_the_repository_is_not_copied(tmp_path):
     result = scaffold(host)
     assert result.rc == 3 and "LICENSE is a link that leads out of the repository" in result.out, result.out
     assert "PRIVATE KEY" not in result.out and not (host / ".linkml").exists() and staging_left(host) == []
+
+
+@pytest.mark.parametrize(
+    ("target", "git", "needle"),
+    [
+        (".git/config", True, "LICENSE is a link to .git/config, a file git does not track"),
+        (".env", True, "LICENSE is a link to .env, a file git does not track"),
+        (".env", False, "LICENSE is a link, and no git repository says its target is a file of this project's own"),
+    ],
+)
+def test_a_license_that_links_to_a_file_git_does_not_track_is_not_copied(tmp_path, target, git, needle):
+    """The license's text is committed with the sidecar, so a link is followed only to a file the repository already holds in git."""
+    host = make_host(tmp_path, git=git)
+    secret = "https://alice:s3cret-token@git.example/acme/demo.git"
+    if target == ".env":
+        write(host / ".env", f"REMOTE={secret}\n")
+    else:
+        Git(host)("remote", "add", "origin", secret)
+    (host / "LICENSE").unlink()
+    (host / "LICENSE").symlink_to(target)
+    result = scaffold(host, "--layout", "sidecar")
+    assert result.rc == 3 and needle in result.out, result.out
+    assert "s3cret" not in result.out and not (host / ".linkml").exists() and staging_left(host) == []
+
+
+def test_repair_copies_no_license_through_a_link_to_a_file_git_does_not_track(tmp_path):
+    host = make_host(tmp_path)
+    assert scaffold(host)
+    Git(host)("remote", "add", "origin", "https://alice:s3cret-token@git.example/acme/demo.git")
+    (host / "LICENSE").unlink()
+    (host / "LICENSE").symlink_to(".git/config")
+    ours = host / ".linkml" / "LICENSE"
+    for present in (True, False):
+        if not present:
+            ours.unlink()
+        result = bash(SCAFFOLD, "--host", str(host), "--repair", "LICENSE", env=REPAIR_ENV)
+        assert result.rc == 3 and "a file git does not track" in result.out and "s3cret" not in result.out, result.out
+    assert not ours.exists()
 
 
 def test_a_license_link_inside_the_repository_is_copied(tmp_path):

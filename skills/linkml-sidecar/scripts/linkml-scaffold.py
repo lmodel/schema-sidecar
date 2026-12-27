@@ -620,6 +620,18 @@ def url_problem(token, value):
     return None
 
 
+def refuse_secrets(facts):
+    """--repair and --pointers-only render these addresses into files git keeps, wherever the values came from."""
+    for token in URL_FACTS:
+        try:
+            parts = urllib.parse.urlsplit(facts.get(token) or "")
+            secret = parts.username is not None or parts.password is not None
+        except ValueError:
+            secret = False
+        if secret:
+            raise Refused(2, f"{token} holds a user name or a password before its host (from the environment, or from the sidecar's mkdocs.yml or schema), which the file would carry into git; give the address without one")
+
+
 def validate(facts, adopted=False):
     problems = []
     required = ["PROJ_NAME", "PROJ_SLUG", "PROJ_DESC", "GITHUB_ORG", "REPO_URL", "FULL_NAME", "EMAIL", "LICENSE_ID", "SCHEMA_ID", "DOCS_URL"]
@@ -1149,16 +1161,28 @@ def host_license(host):
 def license_source(host):
     """The host's license file, which the sidecar copies, or None.
 
-    A link that leads out of the repository is refused. Its text would be
-    copied into .linkml/LICENSE and committed, whatever file it names.
+    A license that is a link is followed only to a file git tracks in this
+    repository. Its text is copied into .linkml/LICENSE and committed, so a
+    link to any other file would publish that file: one outside the
+    repository, .git/config with a token in an address, an ignored file of
+    secrets.
     """
     found = host_license(host)
     if found is None or not found.is_symlink():
         return found
     real = Path(os.path.realpath(found))
-    top = git_top(host) or host
-    if not any(base == real or base in real.parents for base in (host, top)):
-        raise Refused(3, f"{found.name} is a link that leads out of the repository (to {real}); the sidecar copies the license's text into {SIDECAR}/LICENSE, so put the file itself at the root first")
+    advice = f"the sidecar copies the license's text into {SIDECAR}/LICENSE, so put the file itself at the root first"
+    top = git_top(host)
+    if top is None:
+        raise Refused(3, f"{found.name} is a link, and no git repository says its target is a file of this project's own; {advice}")
+    if top not in real.parents:
+        raise Refused(3, f"{found.name} is a link that leads out of the repository (to {real}); {advice}")
+    try:
+        code, _out, _err = run_tool(["git", "--literal-pathspecs", "-C", str(top), "ls-files", "--error-unmatch", "--", real.relative_to(top).as_posix()], timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise Refused(2, f"git could not be run: {exc}")
+    if code != 0:
+        raise Refused(3, f"{found.name} is a link to {real.relative_to(top).as_posix()}, a file git does not track; {advice}")
     return found
 
 
@@ -1192,7 +1216,7 @@ def outside_readme(text, facts, adopted):
 def preseed(host, stage, facts, dry, adopt):
     """The files the skill owns, into the staging directory; with an adopted schema, no dummy and no dummy data."""
     slug = facts["PROJ_SLUG"]
-    source = host_license(host)
+    source = license_source(host)
     if source:
         say("scaffold", f"{'would copy' if dry else 'copy'} {source.name} to {SIDECAR}/LICENSE")
         if not dry:
@@ -2002,7 +2026,7 @@ def check_sidecar(host, project, facts):
     missing = [rel for rel in wanted if not (project / rel).is_file()]
     if missing:
         say("handoff", f"missing: {', '.join(missing)}")
-        todo += [f"--repair {rel}" for rel in missing]
+        todo += [f"--repair {shlex.quote(rel)}" for rel in missing]
     source = host_license(host)
     ours = project / "LICENSE"
     if source and ours.is_file() and ours.read_bytes().replace(b"\r\n", b"\n") != source.read_bytes().replace(b"\r\n", b"\n"):
@@ -2234,6 +2258,7 @@ def main(argv=None):
                     raise Refused(3, f"{host} is a schema project at its root, not a sidecar; its files come back from its history, but for {PREFLIGHT} and {GENERATORS}, which --repair handles there too")
                 raise Refused(3, f"no finished sidecar under {host} to work on")
             facts = sidecar_facts(host, ref)
+            refuse_secrets(facts)
             if args.repair:
                 repair(host, facts, args.repair, dry)
             else:
@@ -2338,8 +2363,12 @@ def main(argv=None):
 
 
 def validate_light(facts):
-    if not facts.get("PROJ_SLUG"):
+    """What a finished sidecar's record must hold before a path or a command is built from it."""
+    slug = facts.get("PROJ_SLUG")
+    if not slug:
         raise Refused(2, "the sidecar records no project_slug; set PROJ_SLUG")
+    if not SLUG_RE.match(slug):
+        raise Refused(2, f"the sidecar's project_slug is not a Python package name ({SLUG_RE.pattern}), as the template requires; its answers file or config.public.mk was changed after copier wrote it")
 
 
 def plain_streams():
