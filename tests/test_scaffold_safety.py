@@ -288,11 +288,11 @@ def test_a_license_that_links_out_of_the_repository_is_not_copied(tmp_path):
 def test_a_license_that_links_to_a_file_git_does_not_track_is_not_copied(tmp_path, target, git, needle):
     """The license's text is committed with the sidecar, so a link is followed only to a file the repository already holds in git."""
     host = make_host(tmp_path, git=git)
-    secret = "https://alice:s3cret-token@git.example/acme/demo.git"
+    remote = "https://alice:s3cret-token@git.example/acme/demo.git"
     if target == ".env":
-        write(host / ".env", f"REMOTE={secret}\n")
+        write(host / ".env", f"REMOTE={remote}\n")
     else:
-        Git(host)("remote", "add", "origin", secret)
+        Git(host)("remote", "add", "origin", remote)
     (host / "LICENSE").unlink()
     (host / "LICENSE").symlink_to(target)
     result = scaffold(host, "--layout", "sidecar")
