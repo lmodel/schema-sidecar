@@ -727,9 +727,14 @@ def test_runs_under_bash_3_2_with_plain_posix_tools(tmp_path):
     mounts = ["-v", f"{PREFLIGHT.parent}:/skill:ro", "-v", f"{tmp_path}:/hosts:ro"]
     if engine == "podman":
         mounts = ["--security-opt", "label=disable", *mounts]
+    # A missing image is fetched on its own: `run` joins stderr to stdout, so the
+    # progress of a fetch by the first container would head the preflight's lines.
+    if not run([engine, "image", "inspect", BASH_3_2]):
+        pulled = run([engine, "pull", "--quiet", BASH_3_2])
+        assert pulled, pulled.out
 
     def inside(*args):
-        return run([engine, "run", "--rm", "--network", "none", *mounts, BASH_3_2, "bash", f"/skill/{PREFLIGHT.name}", *args])
+        return run([engine, "run", "--rm", "--pull=never", "--network", "none", *mounts, BASH_3_2, "bash", f"/skill/{PREFLIGHT.name}", *args])
 
     result = inside("/hosts/host")
     assert result, result.out
