@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-28
+
 ### Added
 
 - **`linkml-scaffold.sh --check` says how a finished project differs from what the skill lays down now, and writes nothing.**
