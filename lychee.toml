@@ -64,3 +64,10 @@ remap = [
 [hosts."github.com"]
 concurrency = 2
 request_interval = "250ms"
+
+# raw.githubusercontent.com, where the remap above sends every file link,
+# answers a burst of requests with 503 too, and lychee never retries a 503.
+# Pace it the same way; a file that is gone still fails with 404.
+[hosts."raw.githubusercontent.com"]
+concurrency = 2
+request_interval = "250ms"
