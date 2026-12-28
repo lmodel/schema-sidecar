@@ -80,7 +80,7 @@ bash ../schema-sidecar/skills/linkml-sidecar/scripts/linkml-scaffold.sh --dry-ru
 bash ../schema-sidecar/skills/linkml-sidecar/scripts/linkml-scaffold.sh
 ```
 
-Step 0 of [linkml-sidecar's SKILL.md](../skills/linkml-sidecar/SKILL.md) says where each fact comes from, and Step 1 lists the exit codes, `--repair` and `--pointers-only`.
+Step 0 of [linkml-sidecar's SKILL.md](../skills/linkml-sidecar/SKILL.md) says where each fact comes from, and Step 1 lists the exit codes and the options for a finished project: `--check`, `--repair`, `--update` and `--pointers-only`.
 
 ## What each skill needs
 

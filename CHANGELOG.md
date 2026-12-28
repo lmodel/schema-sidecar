@@ -4,11 +4,46 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- **`linkml-scaffold.sh --check` says how a finished project differs from what the skill lays down now, and writes nothing.**
+- **`--update` moves a finished project's template to the skill's pin with `copier update`: it reads the answers as copier does, fetches the template once, checks both versions copier renders in that copy, and has copier read it.**
+- **The preflight takes `--json` and prints each line as a JSON object.**
+- **The preflight warns when a sidecar's copy of it is not the one the installed skill writes, and `--repair scripts/linkml-preflight.sh` replaces a copy an earlier release wrote.**
+- **CI runs the preflight under bash 3.2 with BusyBox tools, in a container.**
+
 ### Changed
 
+- **The scaffold's step list moved from linkml-sidecar's SKILL.md to layouts.md, and repeated rules were cut.**
+- **linkml-author's rules agree with its references: a public term may be an element's identity, a `slot_uri` sits on an attribute, `.linkmllint.yaml` opens with `extends: recommended`, OWL, Java, TypeScript and Pydantic settings go on the `LINKML_GENERATORS_*_ARGS` lines, `just testdoc` is a person's command, and the never-edit list names every generated path.**
+- **metamodel.md says what `gen-owl` writes: `skos:exactMatch` for `exact_mappings`, the `meaning` as a value's own IRI, a value without one as a class under the enum's IRI, and a declared `Any` class.**
+- **The cookiecutter layout is described with its Makefile targets, its example folder and its authored docs folder, and the skills' links name lmodel/schema-sidecar.**
+- **publishing.md's importmap example keeps the vendored schema outside the schema's folder, and says that `linkml-lint` does not take an importmap.**
 - **The sidecar copies and the skills pin are at Knowledge Trust Ladder [v0.73.0](https://github.com/noelmcloughlin/knowledge-trust-ladder/compare/v0.71.0...v0.73.0), which mends the failing daily sync and brings the new website style.**
 - **The sidecar copies and the skills pin are at Knowledge Trust Ladder [v0.80.0](https://github.com/noelmcloughlin/knowledge-trust-ladder/compare/v0.73.0...v0.80.0).**
 - **The `schema-sidecar` package, the scaffold and the preflight ask for Python 3.11 or later.** With an older default Python, run `uvx schema-sidecar@latest`, which fetches a newer one.
+
+### Fixed
+
+- **`--repair` restores a missing file, and refuses to write over one that differs.**
+- **An adopted sidecar's `just lint` reads the schema file and the modules it imports, where it read every YAML file in the host's folder, so a schema at the host's root can be adopted; `--repair justfile` changes a sidecar already laid.**
+- **`--adopt` refuses a folder the recipes cannot take unquoted.**
+- **A staging directory a killed run left is skipped and reported, a stopped run removes its own and stops copier, and `vendor/` is skipped when schemas are searched.**
+- **A missing copier, an unwritable host file or one that is not UTF-8 ends the run with its exit code, not a traceback.**
+- **Git and copier run with every credential prompt off, and copier is stopped after ten minutes.**
+- **An adopted sidecar's README no longer describes the doorway, the aside and the `llms.txt` section it does not have.**
+- **The scaffold keeps a host file's CRLF line endings, repairs a dummy data file on Windows, compares a license by its bytes, and knows a code host by its host name, pages included.**
+- **Step 1 passes `--host`, and a host inside the skill's own folder is refused.**
+- **The preflight's `tools` line no longer takes `linkml-runtime` for `linkml`, and its `git` line says when the remote is a path on disk.**
+
+### Security
+
+- **The preflight prints a remote's host, not its URL, and prints repository text without control characters and in quotes, so a token or a forged line cannot reach the hand-off.**
+- **The scaffold refuses a quote, a backslash or a control character in a fact the template writes as it is, and an address that lacks its scheme, is malformed, or carries a user name or a password.**
+- **The template pin is verified whatever form the template's address takes, copier is given the pinned commit and not the tag, and a host folder named like the template's address is refused.**
+- **Nothing is written through a link that leads out of the repository or into `.git/`, and a `LICENSE` that is a link is copied only from a file git tracks.**
+- **`--repair` and `--pointers-only` refuse a sidecar whose recorded slug is not one the template takes, and an address that carries a user name or a password.**
+- **`just update` is named for what it is: an unchecked move to the template's newest tag, run only when a person asks.**
 
 ## [0.7.1] - 2026-12-01
 

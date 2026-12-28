@@ -30,11 +30,11 @@ This is a small **sidecar** that holds <PROJ_NAME>'s data model as a [LinkML](ht
 
 | Files | Owner | Change them by |
 | --- | --- | --- |
-| `justfile`, `pyproject.toml`, `mkdocs.yml` (all but two lines), `.github/`, `.pre-commit-config.yaml`, `.gitignore`, `.editorconfig`, `.yamllint.yaml`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `src/<PROJ_SLUG>/__init__.py`, `_version.py`, `tests/__init__.py` | the template | `just update` from this folder; never by hand |
+| `justfile`, `pyproject.toml`, `mkdocs.yml` (all but two lines), `.github/`, `.pre-commit-config.yaml`, `.gitignore`, `.editorconfig`, `.yamllint.yaml`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `src/<PROJ_SLUG>/__init__.py`, `_version.py`, `tests/__init__.py` | the template | a template update (see [Keep it current](#keep-it-current)); do not edit them |
 | `README.md` (this file), `LICENSE`, `docs/index.md`, `docs/about.md`, `src/<PROJ_SLUG>/schema/`, `tests/test_data.py`, `tests/data/` | <PROJ_NAME> | editing; copier never touches them (`_skip_if_exists`) |
 | `project.justfile`, `config.public.mk`, the `site_url` and `repo_url` lines of `mkdocs.yml` | both | editing; `copier update` merges |
 | `generators.yaml`, the template's `config.yaml` renamed | <PROJ_NAME> | editing; `just update` no longer changes it, so carry over what the template's changelog says changed in `config.yaml` |
-| `scripts/linkml-preflight.sh` | the `linkml-sidecar` skill | its repair |
+| `scripts/linkml-preflight.sh` | the `linkml-sidecar` skill | its `--repair scripts/linkml-preflight.sh`, which replaces a copy an earlier release wrote |
 
 `CODE_OF_CONDUCT.md` and `CONTRIBUTING.md` here are the template's; the host's own govern.
 
@@ -52,7 +52,7 @@ just --justfile .linkml/justfile lint         # linkml-lint on the schema
 just --justfile .linkml/justfile gen-project  # regenerate project/ and the Python datamodel
 just --justfile .linkml/justfile test         # generate into tmp/, pytest, run the examples (does not lint)
 just --justfile .linkml/justfile gen-doc      # docs/elements/ from the schema
-just --justfile .linkml/justfile testdoc      # the docs site on a local server
+just --justfile .linkml/justfile testdoc      # serves the docs site and does not return: a person runs it
 just --justfile .linkml/justfile site         # gen-project and gen-doc
 just --justfile .linkml/justfile merged       # the schema with its imports merged in, for a release
 just --justfile .linkml/justfile              # every recipe
@@ -71,7 +71,7 @@ Use these, not a `linkml-lint` or `gen-project` installed elsewhere: the version
 
 ## Edit the schema
 
-The gate after every change: `lint`, then `gen-project`, then `test`. Example data lives under `tests/data/valid/` and `tests/data/invalid/` as `<ClassName>-<anything>.yaml`; the class is read from the name. The `linkml-author` skill ([noelmcloughlin/schema-sidecar](https://github.com/noelmcloughlin/schema-sidecar)) edits the schema this way and knows the metamodel; install it with `npx skills add noelmcloughlin/schema-sidecar --skill linkml-author --yes`.
+The gate after every change: `lint`, then `gen-project`, then `test`. Example data lives under `tests/data/valid/` and `tests/data/invalid/` as `<ClassName>-<anything>.yaml`; the class is read from the name. The `linkml-author` skill ([lmodel/schema-sidecar](https://github.com/lmodel/schema-sidecar)) edits the schema this way and knows the metamodel; install it with `npx skills add lmodel/schema-sidecar --skill linkml-author --yes`.
 
 ## Never run here
 
@@ -80,11 +80,13 @@ The gate after every change: `lint`, then `gen-project`, then `test`. Example da
 
 ## Keep it current
 
+Each release of the `linkml-sidecar` skill pins one version of the template. Its `--check` says how this folder differs from what that release lays down, and writes nothing. Its `--update` moves the template to that pin with `copier update`, after it has checked both versions copier renders.
+
 ```bash
 cd .linkml && just update       # copier update --trust --skip-answered, then uv lock --upgrade-package linkml
 ```
 
-Run it on a clean tree, read the diff, and commit `uv.lock` and `.copier-answers.yml` with it. The template's own files change; yours do not. There is no dry run: `copier update --pretend` fails inside a subfolder of a repository, so the diff is the preview.
+`just update` is the template's own recipe. Run it only when a person asks: it moves this folder to the template's newest tag with `--trust`, and nothing checks that tag first. Either way, run on a clean tree, read the diff, and commit `uv.lock` and `.copier-answers.yml` with it. The template's own files change; yours do not. There is no dry run: `copier update --pretend` fails inside a subfolder of a repository, so the diff is the preview. A template-owned file that is missing comes back from git history (`git restore`), not from an update.
 
 ## Beside a knowledge bundle (`.lokf/`)
 

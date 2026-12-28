@@ -58,9 +58,12 @@ jobs:
         with:
           egress-policy: audit
 
+      # The whole history: tests/test_history.py reads every earlier copy of
+      # the preflight, and every earlier pin, from it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Set up uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -73,10 +76,12 @@ jobs:
       # The slow tests run the real copier against the pinned tag of the
       # template, cloned once here, then `just install`, `lint`, `test` and
       # `site` on a plain host and a KTL host. The package tests build the
-      # schema-sidecar wheel with the template carried from this clone.
-      # The tests skip the scaffold's own pin check (they run it offline too),
-      # so the clone is checked here: the tag must still name the pinned
-      # commit, or the slow tests would test whatever the tag points at now.
+      # schema-sidecar wheel with the template carried from this clone. The
+      # update test starts from the tag before the pin, which this clone
+      # holds too. The clone is checked here as well as by the scaffold: the
+      # tag must still name the pinned commit, or the fast tests, which skip
+      # the scaffold's check, would test whatever the tag points at now. One
+      # slow test runs the preflight under bash 3.2 in a container.
       - name: Clone the pinned template
         run: |
           pin="$(grep -oE 'LINKML_TEMPLATE_REF:=v[0-9.]+' skills/linkml-sidecar/scripts/linkml-scaffold.sh | sed 's/.*:=//')"

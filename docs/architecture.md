@@ -12,7 +12,7 @@ The schema is the source: everything the generators write is build output.
 
 | Skill | Role | Runs |
 | --- | --- | --- |
-| [`linkml-sidecar`](../skills/linkml-sidecar/SKILL.md) | **The installer.** It runs the preflight, gathers the project's facts from its manifests, README and git remote, runs one scaffold script, validates the result with the project's own tools, and hands off with a list of what it guessed. It also repairs a file it owns. | once |
+| [`linkml-sidecar`](../skills/linkml-sidecar/SKILL.md) | **The installer.** It runs the preflight, gathers the project's facts from its manifests, README and git remote, runs one scaffold script, validates the result with the project's own tools, and hands off with a list of what it guessed. On a finished project it says what differs from what it lays down now, restores a missing file it owns, and moves the template to its pin. | once |
 | [`linkml-author`](../skills/linkml-author/SKILL.md) | **The author.** It replaces the dummy schema with the host's model and keeps it linted, generated, documented and tested, in a sidecar or in any repository that holds a LinkML schema. | often |
 
 The installer never writes a class, and the author never installs or repairs the sidecar.
@@ -31,13 +31,15 @@ Both skills find a schema by its files, never by its folder's name, as [layouts.
 
 ## Who owns which file
 
-The template owns most of `.linkml/`: the justfile, `pyproject.toml`, `mkdocs.yml` and the rest that copier renders, and only `just update` changes them. The host owns the schema, its tests and example data, the sidecar's README, license and docs pages, and `generators.yaml`. The skill owns the preflight it installed and the doorway and `merged` recipes it appended to `project.justfile`. Its repair rewrites them. [The README every sidecar carries](../skills/linkml-sidecar/templates/linkml/README.md) maps every file to its owner.
+The template owns most of `.linkml/`: the justfile, `pyproject.toml`, `mkdocs.yml` and the rest that copier renders, and only a template update changes them. One line is the exception: for an adopted schema, the scaffold makes the `lint` line of `justfile` name the schema file. The host owns the schema, its tests and example data, the sidecar's README, license and docs pages, and `generators.yaml`. The skill owns the preflight it installed and the doorway and `merged` recipes it appended to `project.justfile`. Its `--repair` restores one that is missing, and replaces a preflight an earlier release wrote. [The README every sidecar carries](../skills/linkml-sidecar/templates/linkml/README.md) maps every file to its owner.
 
 The template assumes it owns a repository root, so it renders workflows, governance files, a `setup` recipe and a `deploy` recipe that are inert or harmful in a subfolder. The scaffold switches each of them off, and [template-assumptions.md](../skills/linkml-sidecar/references/template-assumptions.md) says how, row by row. Its last column marks the rows that a `layout: sidecar` answer would remove. [linkml-project-copier#187](https://github.com/linkml/linkml-project-copier/issues/187) proposes that answer upstream.
 
 ## The scaffold trusts the template only at its pin
 
-Copier runs template code while it renders (`--trust`), so the scaffold first checks that the pinned tag still names the commit it records, and stops if the tag has moved. A company copy of the template works the same way: its tag must name the same commit. The scaffold renders into a staging folder beside `.linkml/` and moves the files in only when no name clashes with a file already there. A failure removes the staging folder and nothing else.
+Copier runs template code while it renders (`--trust`), so the scaffold first checks that the pinned tag still names the commit it records, and stops if the tag has moved. Copier is then given that commit, not the tag, so it renders the files that were read. A company copy of the template works the same way: its tag must name the same commit.
+
+The host is somebody's repository, and what it holds is data. A name in it cannot forge a line of the scaffold's or the preflight's output, and a folder in it cannot stand in for the template. Nothing is written through a link that leads out of the repository, and a license is copied through a link only from a file git tracks. The scaffold renders into a staging folder beside `.linkml/` and moves the files in only when no name clashes with a file already there. A failure removes the staging folder and nothing else.
 
 ## What never runs
 
@@ -49,7 +51,7 @@ A [Knowledge Trust Ladder (KTL)](https://w3id.org/ktl/) bundle, `.lokf/`, belong
 
 ## Keeping it current
 
-`cd .linkml && just update` moves the template to its latest release and upgrades LinkML in `uv.lock`. Run it on a clean tree, read the diff, and commit `uv.lock` and `.copier-answers.yml` with it. The preflight says which release a sidecar is at.
+linkml-sidecar's `--check` says where a project stands against the skill's pin, and its `--update` moves the template there with `copier update`: it fetches the template once, checks both versions copier renders in that copy, and has copier read it. `cd .linkml && just update` is the template's own recipe: it moves the template to its latest release, which nothing checks first, and upgrades LinkML in `uv.lock`. Run it when a person asks, on a clean tree, read the diff, and commit `uv.lock` and `.copier-answers.yml` with it. The preflight says which release a sidecar is at.
 
 ## Read on
 

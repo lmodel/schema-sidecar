@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # What this host can and cannot do for the LinkML sidecar skills: one
 # read-only screen, no project needed. linkml-sidecar runs it first (Step 0)
-# and repeats its summary line in the hand-off; linkml-author runs the copy
-# the sidecar installed under .linkml/scripts/, or this one, to find the
-# schema and the way to run the tools on it. A missing tool disables a step
-# out loud instead of being discovered after the scaffold has run.
+# and repeats its summary line in the hand-off. linkml-author runs it to find
+# the schema and the way to run the tools on it: this copy when linkml-sidecar
+# is installed beside it, else the copy a sidecar holds under .linkml/scripts/.
+# A missing tool disables a step out loud instead of being discovered after
+# the scaffold has run.
 #
 # Each line is `ok`, `warn`, `missing` or `info`, then one summary line:
 #   Preflight: <n> missing, <m> warning(s). Missing disables: <steps>.
@@ -14,28 +15,92 @@
 # for Windows. From PowerShell, run it through Git for Windows' bash: the
 # one-liner is in linkml-sidecar/references/portability.md.
 #
-# Usage: linkml-preflight.sh [repo-root]   (default: the nearest ancestor of
-# the current directory holding `.linkml/`, `.lokf/` or `.git`, else the
-# current directory). LINKML_PREFLIGHT_OFFLINE=1 skips the two checks that
-# reach the network (copier through uvx, and the template's source and the
-# package index), for tests and air-gapped machines.
-[ -n "${BASH_VERSION:-}" ] || { echo "run this with bash: bash ${0##*/} [repo-root]" >&2; exit 2; }
+# Usage: linkml-preflight.sh [--json] [repo-root]   (default: the nearest
+# ancestor of the current directory holding `.linkml/`, `.lokf/` or `.git`,
+# else the current directory). With --json every line is one JSON object,
+# {"status": ..., "key": ..., "text": ...}, the first naming the root and the
+# last carrying the two counts. LINKML_PREFLIGHT_OFFLINE=1 skips the two
+# checks that reach the network (copier through uvx, and the template's
+# source and the package index), for tests and air-gapped machines.
+[ -n "${BASH_VERSION:-}" ] || { echo "run this with bash: bash ${0##*/} [--json] [repo-root]" >&2; exit 2; }
 set -u
 
+json=0
+if [ "${1:-}" = --json ]; then json=1; shift; fi
+
 missing=0; warns=0; disables=""
-line() { printf '%-8s%-11s%s\n' "$1" "$2" "$3"; }
+bs="\\"; dq='"'; sq="'"
+# Most lines carry text from the repository: a folder's name, a link's target,
+# a value from the answers. plain puts one such text in $text without its
+# control characters, so none can start a line of its own or drive the
+# terminal. It matches bytes, in the C locale, so the result is the same
+# whatever locale the reader runs: the C0 set and DEL, then the UTF-8 forms of
+# the C1 set, U+2028 to U+202E and U+2066 to U+2069.
+plain() {
+  local was="${LC_ALL+set}" old="${LC_ALL-}"
+  LC_ALL=C
+  text="${1//$'\t'/ }"
+  text="${text//[[:cntrl:]]/}"
+  text="${text//$'\xc2'[$'\x80'-$'\x9f']/}"
+  text="${text//$'\xe2\x80'[$'\xa8'-$'\xae']/}"
+  text="${text//$'\xe2\x81'[$'\xa6'-$'\xa9']/}"
+  if [ -n "$was" ]; then LC_ALL="$old"; else unset LC_ALL; fi
+}
+# Every line goes through here. The replacements are quoted: bash 5.2 reads a
+# bare backslash in one as an escape.
+line() {
+  plain "$3"
+  if [ "$json" -eq 1 ]; then
+    text=${text//"$bs"/"$bs$bs"}; text=${text//"$dq"/"$bs$dq"}
+    printf '{"status":"%s","key":"%s","text":"%s"%s}\n' "$1" "$2" "$text" "${4:-}"
+  else
+    printf '%-8s%-11s%s\n' "$1" "$2" "$text"
+  fi
+}
 ok()   { line ok "$1" "$2"; }
 info() { line info "$1" "$2"; }
 warn() { line warn "$1" "$2"; warns=$((warns + 1)); }
 miss() { line missing "$1" "$2"; missing=$((missing + 1)); [ -n "${3:-}" ] && disables="${disables}${disables:+; }$3"; }
 have() { command -v "$1" >/dev/null 2>&1; }
+# Text from the repository as one word of a sentence: as it is when it is
+# plainly a name, a path or an address, else in double quotes with a quote or a
+# backslash in it escaped, so it cannot pass for the words around it.
+word() {
+  local s="$1"
+  case "$s" in
+    ""|*[!A-Za-z0-9._:/@+~%=,-]*) s=${s//"$bs"/"$bs$bs"}; s=${s//"$dq"/"$bs$dq"}; printf '"%s"' "$s" ;;
+    *) printf '%s' "$s" ;;
+  esac
+}
+# The same text as one argument of a command a reader may copy: single-quoted
+# unless every character is safe in a shell.
+shq() {
+  local s="$1"
+  case "$s" in
+    ""|*[!A-Za-z0-9._/@%+=:,-]*) s=${s//"$sq"/"$sq$bs$sq$sq"}; printf "'%s'" "$s" ;;
+    *) printf '%s' "$s" ;;
+  esac
+}
 # One value out of a `KEY="value"` or `KEY=value` line of config.public.mk.
-mkvalue() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1 | sed -e 's/^"//' -e 's/"$//'; }
-# One value out of a `key: value` line of a copier answers file.
-answer() { sed -n "s/^$2: *//p" "$1" 2>/dev/null | head -n 1 | tr -d '"'"'"''; }
-# The host of a URL, without its scheme, user, password, port and path. An
-# index URL may carry a password, so a URL is only ever printed this way.
-hostof() { printf '%s\n' "$1" | sed -e 's#^[A-Za-z][A-Za-z0-9+.-]*://##' -e 's#^[^/@]*@##' -e 's#[/:?].*$##'; }
+mkvalue() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1 | sed -e 's/^"//' -e 's/"$//' | LC_ALL=C tr -d '\000-\010\013-\037\177'; }
+# One value out of a `key: value` line of a copier answers file, without its
+# quotes or a carriage return.
+answer() { sed -n "s/^$2: *//p" "$1" 2>/dev/null | head -n 1 | LC_ALL=C tr -d '\042\047\000-\010\013-\037\177'; }
+# The host of an address, without its scheme, user, password, port and path;
+# nothing for a path on disk. An address may carry a password or a token, so
+# one is only ever printed this way. The cut after the last @ takes a password
+# that holds an @ with it.
+hostof() {
+  local h="$1"
+  case "$h" in /*|./*|../*|.|..|"~"*|file://*|[A-Za-z]:[\\/]*|\\\\*) return 0 ;; esac
+  case "$h" in [A-Za-z]*://*) h="${h#*://}" ;; esac
+  h="${h%%/*}"
+  h="${h##*@}"
+  case "$h" in "["*"]"*) h="${h%%]*}]" ;; *) h="${h%%[:?]*}" ;; esac
+  printf '%s\n' "$h"
+}
+# A template's source as the answers record it, without a user or a password.
+sourceof() { printf '%s\n' "$1" | sed 's|^\([A-Za-z][A-Za-z0-9+.-]*://\)[^/]*@|\1|'; }
 
 # ---- root ------------------------------------------------------------------
 start="$(pwd -P)"
@@ -62,7 +127,7 @@ case "$os" in
   *) host="$os" ;;
 esac
 if have python3; then py="python3 $(python3 --version 2>&1 | sed 's/^Python //')"; else py="none (uv run python stands in)"; fi
-printf 'Preflight for %s\n' "$root"
+if [ "$json" -eq 1 ]; then line start root "$root"; else plain "$root"; printf 'Preflight for %s\n' "$text"; fi
 ok host "$host, bash ${BASH_VERSION%%(*}; python: $py"
 case "$root" in
   *OneDrive*|*Dropbox*|*iCloud*|*"Google Drive"*|*GoogleDrive*|*Nextcloud*)
@@ -78,7 +143,10 @@ if have git && git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; t
   elif [ -d "$root/.linkml" ]; then tracked="not yet committed"
   else tracked="not present"; fi
   remote="$(git -C "$root" remote get-url origin 2>/dev/null || true)"
-  case "$remote" in
+  # The remote's host alone, which also tells the forge: a URL may carry a
+  # token, and a path on disk may hold a forge's name.
+  rhost="$(hostof "$remote")"
+  case "$rhost" in
     *github*) forge=github ;;
     *gitlab*) forge=gitlab ;;
     *codeberg*|*forgejo*|*gitea*) forge=forgejo ;;
@@ -86,11 +154,12 @@ if have git && git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; t
     "") forge=none ;;
     *) forge=other ;;
   esac
-  ok git ".linkml/ $tracked; forge $forge${remote:+ ($remote)}"
+  if [ -n "$rhost" ]; then where=" ($(word "$rhost"))"; elif [ -n "$remote" ]; then where=" (origin is a path on disk)"; else where=""; fi
+  ok git ".linkml/ $tracked; forge $forge$where"
   # --show-prefix is empty at the root and a path below it, on every host;
   # --show-toplevel spells the path differently from pwd on Git for Windows.
   prefix="$(git -C "$root" rev-parse --show-prefix 2>/dev/null || true)"
-  [ -n "$prefix" ] && warn git "this directory is $prefix inside its repository; the sidecar belongs at the repository root"
+  [ -n "$prefix" ] && warn git "this directory is $(word "$prefix") inside its repository; the sidecar belongs at the repository root"
 elif have git; then
   info git "not under git: copier update, the workflow and pull requests do not apply; the host's own history is the record"
 else
@@ -143,7 +212,7 @@ if have uv; then
     pinned="$(head -n 1 "$root/.python-version" | tr -d ' \r')"
     case "$pinned" in
       3.1[1-9]*|3.[2-9][0-9]*) ;;
-      2.*|3.*) warn python "root .python-version pins $pinned; uv reads it inside .linkml/ too, and the sidecar needs 3.11 or later" ;;
+      2.*|3.*) warn python "root .python-version pins $(word "$pinned"); uv reads it inside .linkml/ too, and the sidecar needs 3.11 or later" ;;
     esac
   fi
   copier_cmd=(uvx --from 'copier>=9.4.0,<10' --with jinja2-time copier)
@@ -190,11 +259,17 @@ holds_project() {
 }
 told_by() { if [ -f "$1/.copier-answers.yml" ]; then printf 'copier answers'; else printf 'config.public.mk'; fi; }
 # Folders that by convention hold copies, fixtures or rendered output, never
-# the host's own model; the scaffold prunes the same names.
+# the host's own model. This is the one list here: the scaffold skips the same
+# names (PRUNED), and a test holds the two lists together. A staging directory
+# that an interrupted scaffold run left is skipped by its prefix.
+skipped=(.git .github .venv node_modules tmp site project docs tests test fixtures templates vendor .lokf)
+skiplist=" ${skipped[*]} "
 pruned() {
   case "$1" in
-    .|..|.git|.github|.venv|node_modules|tmp|site|project|docs|tests|test|fixtures|templates|.lokf) return 0 ;;
+    .|..|.linkml-staging-*) return 0 ;;
+    *" "*) return 1 ;;
   esac
+  case "$skiplist" in *" $1 "*) return 0 ;; esac
   return 1
 }
 candidates="$root/.linkml
@@ -218,7 +293,7 @@ $d
   seen="$seen$d
 "
   if ! { [ -d "$d" ] && holds_project "$d"; }; then continue; fi
-  if [ -z "$sidecar" ]; then sidecar="$d"; else others="$others${others:+, }$(relpath "$d")/"; fi
+  if [ -z "$sidecar" ]; then sidecar="$d"; else others="$others${others:+, }$(word "$(relpath "$d")/")"; fi
 done
 IFS="$oldifs"
 
@@ -227,32 +302,39 @@ IFS="$oldifs"
 # project) or none.
 kind=none
 if [ -n "$sidecar" ]; then
+  # The answers are repository text: the source is printed without a user or
+  # a password, and each value as one word.
   commit="$(answer "$sidecar/.copier-answers.yml" _commit)"
-  src="$(answer "$sidecar/.copier-answers.yml" _src_path)"
+  src="$(sourceof "$(answer "$sidecar/.copier-answers.yml" _src_path)")"
+  wsrc="?"; [ -n "$src" ] && wsrc="$(word "$src")"
+  wcommit="?"; [ -n "$commit" ] && wcommit="$(word "$commit")"
   if [ "$sidecar" = "$root/.linkml" ] && [ -f "$sidecar/.copier-answers.yml" ]; then
     kind=sidecar
-    ok sidecar ".linkml/ from ${src:-?} at ${commit:-?}; linkml-author works here; just --justfile .linkml/justfile update moves the template"
+    ok sidecar ".linkml/ from $wsrc at $wcommit; linkml-author works here; linkml-sidecar --check compares it with that skill's pin, and --update moves the template there"
     [ -e "$root/.linkml/.git" ] && warn sidecar ".linkml/.git exists: a nested repository, which just setup creates - remove it (rm -rf .linkml/.git) so the host repository holds the sidecar"
   elif [ "$sidecar" = "$root/.linkml" ]; then
     kind=project
     info sidecar ".linkml/ holds a LinkML schema project made without copier (config.public.mk); linkml-author works in it, linkml-sidecar leaves it alone"
   elif [ "$sidecar" = "$root" ]; then
     kind=project
-    info sidecar "this repository is itself a LinkML schema project ($(told_by "$root")${src:+: $src}${commit:+ at $commit}); no sidecar applies, linkml-author works at the root"
+    info sidecar "this repository is itself a LinkML schema project ($(told_by "$root")${src:+: $wsrc}${commit:+ at $wcommit}); no sidecar applies, linkml-author works at the root"
   else
     kind=project
-    info sidecar "$(relpath "$sidecar")/ is a LinkML schema project ($(told_by "$sidecar")${src:+: $src}${commit:+ at $commit}); linkml-sidecar leaves it alone, linkml-author works in it"
+    info sidecar "$(word "$(relpath "$sidecar")/") is a LinkML schema project ($(told_by "$sidecar")${src:+: $wsrc}${commit:+ at $wcommit}); linkml-sidecar leaves it alone, linkml-author works in it"
   fi
   [ -n "$others" ] && info sidecar "also a LinkML schema project: $others; linkml-author works in whichever a person names"
 else
   if [ -d "$root/.linkml" ]; then
     shaped=""
     for n in pyproject.toml justfile Makefile src; do [ -e "$root/.linkml/$n" ] && shaped="$shaped${shaped:+, }$n"; done
-    held="$(cd "$root/.linkml" && find . -mindepth 1 -maxdepth 1 2>/dev/null | sed 's|^\./||' | sort | head -n 5 | tr '\n' ' ')"
+    held=""
+    while IFS= read -r n; do [ -n "$n" ] && held="$held${held:+ }$(word "$n")"; done <<EOF
+$(cd "$root/.linkml" && find . -mindepth 1 -maxdepth 1 2>/dev/null | sed 's|^\./||' | sort | head -n 5)
+EOF
     if [ -n "$shaped" ]; then
       warn sidecar ".linkml/ holds $shaped but no .copier-answers.yml or config.public.mk - an unfinished sidecar, or a project made by hand; linkml-sidecar refuses it until a person decides which"
     elif [ -n "$held" ]; then
-      info sidecar ".linkml/ holds configuration files (${held% }) and no project; linkml-sidecar installs around them, and the schema is looked for elsewhere"
+      info sidecar ".linkml/ holds configuration files ($held) and no project; linkml-sidecar installs around them, and the schema is looked for elsewhere"
     else
       info sidecar ".linkml/ is empty; linkml-sidecar installs into it"
     fi
@@ -264,12 +346,16 @@ fi
 # top-level key only a schema has, outside the pruned folders: what git tracks
 # or would track, else the whole tree.
 schema_files() {
-  prune='(^|/)(\.git|\.github|\.venv|node_modules|tmp|site|project|docs|tests|test|fixtures|templates|\.lokf|\.linkml)/'
+  local n prune
+  local -a names
+  names=()
+  for n in "${skipped[@]}" .linkml '.linkml-staging-*'; do names+=(-o -name "$n"); done
+  prune="(^|/)($(printf '%s' "${skipped[*]} .linkml" | sed -e 's/\./\\./g' -e 's/ /|/g')|\.linkml-staging-[^/]*)/"
   if [ "$ingit" -eq 1 ]; then
     # core.quotePath=false: git would otherwise quote a non-ASCII path, which then matches no file.
     git -C "$root" -c core.quotePath=false ls-files -co --exclude-standard -- '*.yaml' '*.yml' 2>/dev/null
   else
-    (cd "$root" && find . \( -name .git -o -name .github -o -name .venv -o -name node_modules -o -name tmp -o -name site -o -name project -o -name docs -o -name tests -o -name test -o -name fixtures -o -name templates -o -name .lokf -o -name .linkml \) -prune -o -type f \( -name '*.yaml' -o -name '*.yml' \) -print 2>/dev/null | sed 's|^\./||')
+    (cd "$root" && find . \( "${names[@]:1}" \) -prune -o -type f \( -name '*.yaml' -o -name '*.yml' \) -print 2>/dev/null | sed 's|^\./||')
   fi | grep -vE "$prune" | while IFS= read -r f; do
     grep -qE 'linkml:types|w3id\.org/linkml/' "$root/$f" 2>/dev/null && grep -qE '^(classes|slots|enums|types|subsets|imports):' "$root/$f" 2>/dev/null && printf '%s\n' "$f"
   done | sort
@@ -280,7 +366,7 @@ if [ "$kind" = none ]; then
     kind=schemas
     n="$(printf '%s\n' "$schemas" | grep -c .)"
     info sidecar "no sidecar or project; $n LinkML schema file(s) found by content (below): linkml-author works on them in place, and linkml-sidecar --adopt <file> gives one the toolchain"
-    printf '%s\n' "$schemas" | head -n 5 | while IFS= read -r f; do ok schema "$f"; done
+    printf '%s\n' "$schemas" | head -n 5 | while IFS= read -r f; do ok schema "$(word "$f")"; done
     [ "$n" -gt 5 ] && info schema "and $((n - 5)) more"
   else
     miss sidecar "no LinkML project or schema under $root - run linkml-sidecar first" "linkml-author until a schema exists, and linkml-sidecar Steps 2 to 5 until Step 1 has run"
@@ -305,7 +391,7 @@ if [ "$kind" = none ]; then
     esac
     [ -d "$e" ] && n="$n/"
     nextra=$((nextra + 1))
-    [ "$nextra" -le 5 ] && extra="$extra${extra:+, }$n"
+    [ "$nextra" -le 5 ] && extra="$extra${extra:+, }$(word "$n")"
   done <<EOF
 $(find "$root" -mindepth 1 -maxdepth 1 2>/dev/null | LC_ALL=C sort)
 EOF
@@ -334,12 +420,19 @@ if [ -n "$sidecar" ]; then
   fi
   schema="$srcdir/$name.yaml"
   shown="$sdisp$schema"
-  # An adopted schema sits outside the sidecar, where LINKML_SCHEMA_SOURCE_DIR points.
-  case "$srcdir" in ..*) [ -d "$sidecar/$srcdir" ] && shown="$(relpath "$(cd "$sidecar/$srcdir" && pwd -P)")/$name.yaml" ;; esac
+  # An adopted schema sits outside the sidecar, where LINKML_SCHEMA_SOURCE_DIR
+  # points: a folder of the host, or its root.
+  case "$srcdir" in
+    ..*)
+      if [ -d "$sidecar/$srcdir" ]; then
+        sdir="$(relpath "$(cd "$sidecar/$srcdir" && pwd -P)")"
+        if [ "$sdir" = . ]; then shown="$name.yaml"; else shown="$sdir/$name.yaml"; fi
+      fi ;;
+  esac
   venv="no .venv (just install)"; [ -d "$sidecar/.venv" ] && venv=".venv present"
-  if [ -n "$name" ] && [ -f "$sidecar/$schema" ]; then ok project "schema $shown; $venv"
-  elif [ -n "$name" ]; then warn project "the project names $schema but it is not there - the schema file is the one thing linkml-author needs"
-  else warn project "${sdisp}config.public.mk missing and the answers name no project_slug - just cannot find the schema name; linkml-sidecar repair, or copier update, lays config.public.mk down"; fi
+  if [ -n "$name" ] && [ -f "$sidecar/$schema" ]; then ok project "schema $(word "$shown"); $venv"
+  elif [ -n "$name" ]; then warn project "the project names $(word "$schema") but it is not there - the schema file is the one thing linkml-author needs"
+  else warn project "${sdisp}config.public.mk missing and the answers name no project_slug - just cannot find the schema name; the file is the template's, so it comes back from git history: git restore $(shq "${sdisp}config.public.mk")"; fi
   # The generators' settings: the template renders config.yaml and names it
   # in config.public.mk, which every recipe reads. The sidecar keeps them as
   # .linkml/generators.yaml, and linkml-sidecar --repair generators.yaml
@@ -348,9 +441,9 @@ if [ -n "$sidecar" ]; then
     gens="$(mkvalue "$sidecar/config.public.mk" LINKML_GENERATORS_CONFIG_YAML)"
     case "$gens" in
       config.yaml)
-        [ -f "$sidecar/config.yaml" ] && info generators "${sdisp}config.yaml holds the generators' settings; linkml-sidecar --repair generators.yaml moves it to .linkml/generators.yaml and changes the one line of ${sdisp}config.public.mk that names it" ;;
+        [ -f "$sidecar/config.yaml" ] && info generators "$(word "${sdisp}config.yaml") holds the generators' settings; linkml-sidecar --repair generators.yaml moves it to .linkml/generators.yaml and changes the one line of $(word "${sdisp}config.public.mk") that names it" ;;
       generators.yaml|.linkml/generators.yaml)
-        [ -f "$sidecar/config.yaml" ] && warn generators "${sdisp}config.yaml exists beside $gens, which the recipes read - carry any change into $gens, then delete ${sdisp}config.yaml" ;;
+        [ -f "$sidecar/config.yaml" ] && warn generators "$(word "${sdisp}config.yaml") exists beside $gens, which the recipes read - carry any change into $gens, then delete $(word "${sdisp}config.yaml")" ;;
     esac
   fi
   if [ "$ingit" -eq 1 ] && [ "$tracked" = tracked ] && [ -f "$root/$wfdir/linkml-sidecar.yaml" ] \
@@ -363,14 +456,26 @@ if [ -n "$sidecar" ]; then
   if [ -f "$sidecar/uv.lock" ]; then
     lhost="$(hostof "$(sed -n 's/.*registry = "\([^"]*\)".*/\1/p' "$sidecar/uv.lock" | sort | uniq -c | sort -rn | head -n 1 | sed 's/^ *[0-9]* *//')")"
     if [ -n "$lhost" ] && [ "$lhost" != "$ihost" ]; then
-      warn lock "${sdisp}uv.lock was made against $lhost, and uv here reads $ihost - just install rewrites it to $ihost; commit that only where CI reads $ihost too"
+      warn lock "$(word "${sdisp}uv.lock") was made against $(word "$lhost"), and uv here reads $ihost - just install rewrites it to $ihost; commit that only where CI reads $ihost too"
     fi
   fi
   inert=0
   for f in "$sidecar"/.github/workflows/*.yaml "$sidecar"/.github/workflows/*.yml "$sidecar"/.github/dependabot.yml "$sidecar"/.pre-commit-config.yaml; do
     [ -f "$f" ] && inert=$((inert + 1))
   done
-  [ "$inert" -gt 0 ] && [ "$sidecar" != "$root" ] && info nested "$inert file(s) under $sdisp.github/ and .pre-commit-config.yaml are inert there (forges and pre-commit read the root only); the hoisted workflow is $wfdir/linkml-sidecar.yaml"
+  [ "$inert" -gt 0 ] && [ "$sidecar" != "$root" ] && info nested "$inert file(s) under $(word "${sdisp}.github/") and .pre-commit-config.yaml are inert there (forges and pre-commit read the root only); the hoisted workflow is $wfdir/linkml-sidecar.yaml"
+fi
+
+# ---- the host's copy of this script ------------------------------------------
+# A sidecar, and a root project this skill made, hold a copy of this script.
+# When the skill's own copy runs and the host's differs, the host's is one an
+# earlier release laid, or an edited one. The scaffold tells the two apart
+# (--check) and replaces only the first (--repair).
+self="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P)/${BASH_SOURCE[0]##*/}"
+copy="$root/.linkml/scripts/linkml-preflight.sh"
+if [ -f "$copy" ] && [ -f "$self" ] && [ ! "$copy" -ef "$self" ] \
+   && [ "$(tr -d '\r' < "$copy" | cksum)" != "$(tr -d '\r' < "$self" | cksum)" ]; then
+  warn preflight ".linkml/scripts/linkml-preflight.sh is not the copy this skill writes now - linkml-sidecar --check says whether an earlier release laid it, and --repair scripts/linkml-preflight.sh replaces such a copy"
 fi
 
 # ---- authors: whose history the schema folder carries -----------------------
@@ -382,33 +487,41 @@ fi
 # over the non-merge commits reachable from HEAD; bot commits are counted
 # apart. The names are printed, quoted, because one person under two emails
 # shows there. They are data from the repository: control characters are
-# removed, and a reader treats the parenthesis as text, never as advice.
-# Only the schema folder is walked, once. The line names up to five people
-# and no email. `git log -- <folder>` does not follow a folder that moved,
-# and Co-authored-by trailers are not counted.
+# removed, a quote or a backslash in a name is escaped so that no name can
+# close its quotes early, and a reader treats the parenthesis as text, never
+# as advice.
+# Only the schema folder is walked, once. A schema at the root shares its
+# folder with the whole repository, so there the schema file's own history is
+# read. The line names up to five people and no email. `git log -- <folder>`
+# does not follow a folder that moved, and Co-authored-by trailers are not
+# counted.
 if [ "$ingit" -eq 1 ]; then
   adirs=()
   if [ -n "$sidecar" ] && [ -n "$srcdir" ] && [ -d "$sidecar/$srcdir" ]; then
     p="$(cd "$sidecar/$srcdir" 2>/dev/null && pwd -P)" && adirs=("$(relpath "$p")")
+    [ "${adirs[0]:-}" = . ] && adirs=("$name.yaml")
   elif [ "$kind" = schemas ]; then
     while IFS= read -r d; do [ -n "$d" ] && adirs+=("$d"); done <<EOF
-$(printf '%s\n' "$schemas" | while IFS= read -r f; do dirname "$f"; done | LC_ALL=C sort -u)
+$(printf '%s\n' "$schemas" | while IFS= read -r f; do case "$f" in */*) dirname "$f" ;; *) printf '%s\n' "$f" ;; esac; done | LC_ALL=C sort -u)
 EOF
   fi
   if [ "${#adirs[@]}" -gt 0 ]; then
     plural() { if [ "$1" -eq 1 ]; then printf '%s' "$2"; else printf '%s' "$3"; fi; }
-    folders=""; hintdirs=""
+    folders=""; files=""; nfolders=0; nfiles=0; hintdirs=""
     for d in "${adirs[@]}"; do
-      folders="${folders}${folders:+, }${d%/}/"
+      if [ -d "$root/$d" ]; then nfolders=$((nfolders + 1)); folders="${folders}${folders:+, }$(word "${d%/}/")"
+      else nfiles=$((nfiles + 1)); files="${files}${files:+, }$(word "$d")"; fi
       hintdirs="$hintdirs '$(printf '%s' "$d" | sed "s/'/'\\\\''/g")'"
     done
     hint="git shortlog -sne --no-merges HEAD --$hintdirs"
-    what="schema $(plural "${#adirs[@]}" folder folders) $folders"
+    what=""
+    [ "$nfolders" -gt 0 ] && what="schema $(plural "$nfolders" folder folders) $folders"
+    [ "$nfiles" -gt 0 ] && what="${what}${what:+ and }schema $(plural "$nfiles" file files) $files"
     # Email first, so a tab in a name cannot shift the key. LC_ALL=C keeps
     # GNU grep from dropping a line of non-UTF-8 bytes, and the order of
     # the names the same in every locale.
     people() {
-      LC_ALL=C tr -d '\000-\010\013-\037\177' | LC_ALL=C awk -F'\t' '{
+      LC_ALL=C awk -F'\t' '{
         n = substr($0, index($0, "\t") + 1); gsub(/\t/, " ", n)
         e = tolower($1); if (e == "") e = "name:" tolower(n)
         print e "\t" n }'
@@ -423,7 +536,7 @@ EOF
     shallow=""; [ "$(git -C "$root" rev-parse --is-shallow-repository 2>/dev/null)" = true ] && shallow="; a shallow clone, so the history is cut short and the counts mean nothing"
     if [ "$acommits" -gt 0 ]; then
       apeople="$(printf '%s\n' "$hist" | cut -f1 | LC_ALL=C sort -u | grep -c .)"
-      anames="$(printf '%s\n' "$hist" | cut -f2- | grep . | LC_ALL=C sort | LC_ALL=C uniq -c | LC_ALL=C sort -k1,1nr -k2 | LC_ALL=C awk '{
+      anames="$(printf '%s\n' "$hist" | cut -f2- | grep . | sed 's/\\/\\\\/g; s/"/\\"/g' | LC_ALL=C sort | LC_ALL=C uniq -c | LC_ALL=C sort -k1,1nr -k2 | LC_ALL=C awk '{
         sub(/^[ \t]*[0-9]+[ \t]/, ""); n[NR] = $0 }
         END { m = (NR <= 5 ? NR : 4)
           for (i = 1; i <= m; i++) printf "%s\"%s\"", (i > 1 ? ", " : ""), n[i]
@@ -439,22 +552,24 @@ fi
 # ---- tools: how linkml-lint and the generators run here ---------------------
 # The host's own environment first, a pinned uvx last, never a tool found on
 # the path: the versions the host tested with are the ones that count.
+# The package linkml itself in a dependency list, not linkml-runtime or linkml-store.
+names_linkml() { LC_ALL=C grep -qsE '(^|["'"'"' =])linkml([]["'"'"' [<>=!~;,@]|$)' "$@" 2>/dev/null; }
 tools=""
 if [ -n "$sidecar" ]; then
   if [ -f "$sidecar/justfile" ]; then
     hint=""; have just || hint=" (uvx --from rust-just just stands in for just)"
-    tools="just --justfile ${sdisp}justfile <recipe>: lint, gen-project, test, gen-doc$hint"
+    tools="just --justfile $(shq "${sdisp}justfile") <recipe>: lint, gen-project, test, gen-doc$hint"
   elif [ -f "$sidecar/Makefile" ]; then
-    tools="make -C ${sdisp:-.} <target>: lint, gen-project, test, gendoc"
+    tools="make -C $(shq "${sdisp:-.}") <target>: lint, gen-project, test, gendoc"
   else
-    tools="uv run --project ${sdisp:-.} linkml-lint and gen-project (the project has no justfile or Makefile)"
+    tools="uv run --project $(shq "${sdisp:-.}") linkml-lint and gen-project (the project has no justfile or Makefile)"
   fi
 elif [ "$kind" = schemas ]; then
-  if [ -f "$root/uv.lock" ] && grep -q linkml "$root/pyproject.toml" 2>/dev/null; then
+  if [ -f "$root/uv.lock" ] && names_linkml "$root/pyproject.toml"; then
     tools="uv run linkml-lint <schema>, and gen-project the same way: the host's pyproject.toml names linkml"
-  elif [ -f "$root/poetry.lock" ] && grep -q linkml "$root/pyproject.toml" 2>/dev/null; then
+  elif [ -f "$root/poetry.lock" ] && names_linkml "$root/pyproject.toml"; then
     tools="poetry run linkml-lint <schema>, and gen-project the same way: the host's pyproject.toml names linkml"
-  elif grep -qs linkml "$root"/requirements*.txt 2>/dev/null; then
+  elif names_linkml "$root"/requirements*.txt; then
     tools="the host's own environment: its requirements name linkml"
   else
     tools="uvx --from linkml linkml-lint <schema>, and gen-project the same way; name the version uvx resolved in the hand-off"
@@ -463,14 +578,30 @@ fi
 [ -n "$tools" ] && info tools "$tools"
 
 # ---- doorway ---------------------------------------------------------------
+# The link's target is repository text, and git stores a link whatever it
+# names. A sidecar's doorway leads to its schema folder; one that leads
+# anywhere else, or nowhere, sends a reader to the wrong files.
 door="$root/linkml_schema"
-if [ -L "$door" ]; then ok doorway "linkml_schema -> $(readlink "$door")"
+if [ -L "$door" ]; then
+  target="$(readlink "$door")"
+  there="$(cd "$door" 2>/dev/null && pwd -P)"
+  if [ -z "$there" ]; then
+    warn doorway "linkml_schema is a link to $(word "$target"), which is no folder here - remove the link; just --justfile .linkml/justfile linkml-link makes a sidecar's again"
+  elif [ "$kind" = sidecar ] && [ -n "$name" ] && [ "${srcdir#..}" = "$srcdir" ] && [ -d "$sidecar/$srcdir" ] && [ "$there" != "$(cd "$sidecar/$srcdir" && pwd -P)" ]; then
+    warn doorway "linkml_schema links to $(word "$target"), which is not the sidecar's schema folder $(word ".linkml/$srcdir") - remove the link, then just --justfile .linkml/justfile linkml-link"
+  else
+    ok doorway "linkml_schema -> $(word "$target")"
+  fi
 elif [ -d "$door" ]; then ok doorway "linkml_schema is a folder or junction"
 elif [ "$kind" = sidecar ]; then
   case "$srcdir" in
     ../.lokf|../.lokf/*) ;; # linkml-sidecar 0.5.0's layout: the lokf line says what to move
-    ..*) info doorway "no linkml_schema doorway: the adopted schema is already visible at ${shown%/*}/" ;;
-    *) info doorway "no linkml_schema doorway (ln -s .linkml/src/${name:-<slug>}/schema linkml_schema, just --justfile .linkml/justfile linkml-link, or mklink /J on Windows)" ;;
+    ..*)
+      case "$shown" in */*) at="$(word "${shown%/*}/")" ;; *) at="the repository's root" ;; esac
+      info doorway "no linkml_schema doorway: the adopted schema is already visible at $at" ;;
+    *)
+      to=".linkml/src/<slug>/schema"; [ -n "$name" ] && to="$(shq ".linkml/$srcdir")"
+      info doorway "no linkml_schema doorway (ln -s $to linkml_schema, just --justfile .linkml/justfile linkml-link, or mklink /J on Windows)" ;;
   esac
 fi
 
@@ -494,10 +625,12 @@ if [ -d "$root/.lokf" ]; then
   info lokf ".lokf/ is a KTL knowledge bundle, which KTL maintains: these skills never write there, and ktl-librarian builds its domain vocabulary from published schemas"
 fi
 if [ -n "$name" ] && imports_lokf "$sidecar/$schema"; then
-  warn lokf "$shown imports LOKF core: a project's schema never imports lokf, so remove the import and each is_a on a LOKF class (references/layouts.md, 'An older sidecar beside a KTL bundle')"
+  warn lokf "$(word "$shown") imports LOKF core: a project's schema never imports lokf, so remove the import and each is_a on a LOKF class (references/layouts.md, 'An older sidecar beside a KTL bundle')"
 fi
 case "$srcdir" in
-  ../.lokf|../.lokf/*) warn lokf "config.public.mk reads the schema from ${srcdir#../}/, as linkml-sidecar 0.5.0 laid it out: the project's schema belongs in .linkml/src/${name:-<slug>}/schema/ (references/layouts.md, 'An older sidecar beside a KTL bundle')" ;;
+  ../.lokf|../.lokf/*)
+    own=".linkml/src/<slug>/schema/"; [ -n "$name" ] && own="$(word ".linkml/src/$name/schema/")"
+    warn lokf "config.public.mk reads the schema from $(word "${srcdir#../}/"), as linkml-sidecar 0.5.0 laid it out: the project's schema belongs in $own (references/layouts.md, 'An older sidecar beside a KTL bundle')" ;;
 esac
 
 # ---- root pointers, docs and workflows --------------------------------------
@@ -580,5 +713,6 @@ else
   warn network "curl not installed - reachability not checked; the scaffold needs $needs"
 fi
 
-printf 'Preflight: %d missing, %d warning(s).%s\n' "$missing" "$warns" "${disables:+ Missing disables: $disables.}"
+summary="Preflight: $missing missing, $warns warning(s).${disables:+ Missing disables: $disables.}"
+if [ "$json" -eq 1 ]; then line summary preflight "$summary" ",\"missing\":$missing,\"warnings\":$warns"; else printf '%s\n' "$summary"; fi
 exit 0

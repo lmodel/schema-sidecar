@@ -1,6 +1,6 @@
 ---
 name: linkml-sidecar
-description: 'Install a LinkML schema project (a pinned linkml-project-copier project with its generators, docs and tests, and a dummy schema) in the repository this skill sits in: at the root of an empty repository, or as a `.linkml/` sidecar with a `linkml_schema` doorway link beside the code of any other, without touching the host''s build; or give a schema the repository already holds that toolchain in place (`--adopt`). Use when: a repo has no LinkML schema project yet and someone asks to add, scaffold, bootstrap or set up a LinkML project, sidecar, data model or domain schema, in a new repository or an existing one, with or without a KTL `.lokf/` bundle, which it never writes; or to repair a missing or broken sidecar file. Not for authoring classes, slots or enums; that is the linkml-author skill, which this one hands off to when done. Keywords: LinkML, schema, data model, copier, linkml-project-copier, sidecar, JSON Schema, Pydantic, OWL, SHACL, LOKF, KTL, domain schema.'
+description: 'Install a LinkML schema project (a pinned linkml-project-copier project with its generators, docs and tests, and a dummy schema) in the repository this skill sits in: at the root of an empty repository, or as a `.linkml/` sidecar with a `linkml_schema` doorway link beside the code of any other, without touching the host''s build; or give a schema the repository already holds that toolchain in place (`--adopt`). Use when: a repo has no LinkML schema project yet and someone asks to add, scaffold, bootstrap or set up a LinkML project, sidecar, data model or domain schema, in a new repository or an existing one, with or without a KTL `.lokf/` bundle, which it never writes; or to check, repair or update a project it installed. Not for authoring classes, slots or enums; that is the linkml-author skill, which this one hands off to when done. Keywords: LinkML, schema, data model, copier, linkml-project-copier, sidecar, JSON Schema, Pydantic, OWL, SHACL, LOKF, KTL, domain schema.'
 license: Apache-2.0
 compatibility: 'Requires bash (Git for Windows on Windows), Python 3.11+, and uv, which runs copier, just and the project''s own Python; one network run to github.com and pypi.org for the scaffold. Any forge or none; Step 5''s workflow is GitHub Actions or Forgejo Actions. Works with or without a `.lokf/` KTL bundle, and never writes in one.'
 ---
@@ -15,7 +15,7 @@ Create a [LinkML](https://linkml.io) schema project in the repository this skill
 
 ## Scope
 
-- **This skill** runs **once**, to create the project (at the root, or `.linkml/` around the dummy or a schema the host already holds), to **repair** one file it owns (`--repair`), or to re-add the root pointers (`--pointers-only`). It never authors classes.
+- **This skill** runs **once**, to create the project (at the root, or `.linkml/` around the dummy or a schema the host already holds). On a finished project it says what differs from what it lays down now (`--check`), restores one missing file it owns (`--repair`), moves the template to the pin (`--update`), or re-adds the root pointers (`--pointers-only`). It never authors classes.
 - **linkml-author** runs **often**, to turn the dummy into the host's model and keep it generated, documented and tested.
 
 > Guardrails: `.linkml/.copier-answers.yml` means a sidecar exists; use linkml-author instead. A `.linkml/` holding only configuration files is installed around, never emptied; a name both hold is refused. A schema project anywhere else (copier answers naming the template, or `config.public.mk`; [references/layouts.md](references/layouts.md)) is reported and never migrated unasked; linkml-author works there. Never lay the dummy beside a schema the host already holds unless asked (`--dummy`). In a sidecar, never run `just setup` (it runs `git init` and commits, nesting a repository inside the host) or `just deploy` (it pushes the host's `gh-pages` branch root); at the root, `just setup` runs only in a folder with no git yet (Step 4). Never edit a template-owned file by hand; `just update` is how those change. Non-git, non-GitHub or non-POSIX host: see [references/portability.md](references/portability.md).
@@ -53,7 +53,7 @@ Resolve every fact from real project sources before running anything; the scaffo
 | `PROJ_NAME` | Human-readable project name; the template's `project_name` | repo name, manifest `name` (`package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, ...), root `README.md` title. Letters, digits, space, `-`, `_`; starts with a letter, ends alphanumeric |
 | `PROJ_SLUG` | Python package and schema name, snake_case | derived from `PROJ_NAME` (`Acme Platform` becomes `acme_platform`); at least two characters; the scaffold derives it when unset. With `--adopt`, the schema file's stem, and nothing else |
 | `PROJ_DESC` | One-sentence description | manifest `description`, README intro |
-| `GITHUB_ORG`, `REPO_URL` | Owner and the repository's URL | `git remote get-url origin`; any forge |
+| `GITHUB_ORG`, `REPO_URL` | Owner and the repository's URL | `git remote get-url origin`, as `https://<host>/<owner>/<repo>`: leave out any user name or token the remote carries, since the sidecar's files take the URL into git and the scaffold refuses one. Any forge |
 | `FULL_NAME`, `EMAIL` | The schema's author | `git config user.name` / `user.email`, manifest authors, `CODEOWNERS` |
 | `LICENSE_ID` | SPDX id of the host's license | the root `LICENSE` text or the manifest's `license`; one of `Apache-2.0`, `MIT`, `BSD-3-Clause`, `MPL-2.0`, `LGPL-3.0-only`, `GPL-3.0-only`, else `LicenseRef-Custom`. No license file: in a sidecar, `LicenseRef-Custom`, which the scaffold insists on, and it writes a stub that says so; at the root, one of the six, for which the template writes `LICENSE`. Flag it |
 | `SCHEMA_ID` | The schema's `id` IRI, with no trailing `/`; the scaffold adds the `/` for its prefix's namespace | With `--adopt`, the schema's own `id`, which stands whatever it is. Otherwise, in order: (1) A persistent-identifier namespace the project already publishes under (w3id.org, purl.org, an owned domain), a KTL bundle's `base_iri` authority among them, plus `/schema/<slug>`. (2) The docs `site_url`, unless it is on a code host's pages (`github.io`), which the scaffold refuses like the repo URL. (3) Else `https://<slug>.example/schema/<slug>`, flagged for review. **Never** the code-host repo URL: that path space is not the project's, so the IRIs could never resolve |
@@ -74,40 +74,25 @@ The scaffold refuses `--gitignored` when `.linkml/` already holds tracked files:
 
 ## Step 1 - Scaffold
 
-Export the facts, read the plan, then run it:
+Export the facts, read the plan, then run it from this skill's folder, naming the host:
 
 ```bash
 export PROJ_NAME PROJ_SLUG PROJ_DESC GITHUB_ORG REPO_URL FULL_NAME EMAIL LICENSE_ID SCHEMA_ID DOCS_URL
-bash scripts/linkml-scaffold.sh --dry-run    # every action it would take, and the answers copier would get
-bash scripts/linkml-scaffold.sh              # add --gitignored when Step 0 decided so; --adopt <file> to build around the host's schema
+bash scripts/linkml-scaffold.sh --host <host-root> --dry-run    # every action it would take, and the answers copier would get
+bash scripts/linkml-scaffold.sh --host <host-root>              # add --gitignored when Step 0 decided so; --adopt <file> to build around the host's schema
 ```
 
-`--layout root` or `--layout sidecar` overrides the preflight's `layout` line, and at the root `GH_ACTION_PYPI` and `GH_ACTION_DOCS_PREVIEW` join the exported facts.
+`--layout root` or `--layout sidecar` overrides the preflight's `layout` line, and at the root `GH_ACTION_PYPI` and `GH_ACTION_DOCS_PREVIEW` join the exported facts. Without `--host` the host is the current directory, and a host inside this skill's own folder is refused.
 
-Run it from the host's root (`--host DIR` otherwise). Every line it prints starts with `scaffold:`, `handoff:` or `next:`; keep the `handoff:` lines for Step 6. It exits 0 when done, 2 on a bad fact or a missing tool, 3 when refused (a project, a schema or a file already there stands in the way), 4 when copier failed, 5 when an overlay failed. It never removes anything but its own staging directory. In order, it:
+Every line it prints starts with `scaffold:`, `handoff:` or `next:`; keep the `handoff:` lines for Step 6. It exits 0 when done, 2 on a bad fact or a missing tool, 3 when refused (a project, a schema, a link or a file already there stands in the way), 4 when copier failed or ran past ten minutes, 5 when an overlay failed. It never removes anything but its own staging directory. A `.linkml-staging-*` folder a killed run left is named in a `handoff:` line and skipped. A run that is stopped (Ctrl-C, a tool's timeout) removes its own, stops copier, and exits with 128 plus the signal's number.
 
-1. **Refuses** a sidecar in `.linkml/`, a schema project at the root or one directory down, a `.linkml/` holding project files without answers, and, without `--adopt` or `--dummy`, a schema the host already holds. It installs around configuration files alone in `.linkml/`.
-2. **Checks the facts** against the template's own rules (the name and slug patterns, the license list, an IRI that names no code host; an adopted schema's `id` is exempt, since it was chosen before).
-3. **Verifies the pin**: `git ls-remote` on the template, and the tag must name the commit the script records. Only then is the template run with `--trust`.
-4. **Pre-seeds the files this skill owns** into a staging directory beside `.linkml/`, substituting the facts as literal text through Python's `str.replace`, never sed:
+In order, it refuses what stands in the way, checks the facts against the template's rules and verifies the pin, so that copier is given the pinned commit and not the tag. Then it pre-seeds the files this skill owns into a staging directory beside `.linkml/`, runs copier into the same directory and neutralises the template's root assumptions. Last, it moves the staged files into `.linkml/`, around whatever is already there, and adds the Step 2 pointers. [references/layouts.md](references/layouts.md#the-sidecar-run) gives each step, the pre-seed table, and what differs at the root.
 
-   | Template | Destination in `.linkml/` |
-   | --- | --- |
-   | the host's `LICENSE` (or `templates/linkml/LICENSE.missing`) | `LICENSE` |
-   | `templates/linkml/README.md` | `README.md`: the sidecar's own README, with the ownership map and the never-run list; with `--adopt`, a section that says where the schema is |
-   | `templates/linkml/docs/index.md`, `docs/about.md` | `docs/index.md`, `docs/about.md` |
-   | `templates/linkml/schema/plain/` | `src/<slug>/schema/<slug>.yaml` (DUMMY; linkml-author replaces), `tests/test_data.py`, `tests/data/**`. With `--adopt`: `tests/test_data.py` alone, and `src/<slug>/schema/README.md` saying where the schema is |
-   | `templates/scripts/linkml-preflight.sh` | `scripts/linkml-preflight.sh` (`chmod +x`): linkml-author runs it to find the project |
+`--repair PATH` restores one missing owned file of a finished sidecar (the preflight, the README, the docs pages, `LICENSE`, a dummy file, `project.justfile`'s doorway and `merged` recipes, or an adopted sidecar's `src/<slug>/schema/README.md`), from the facts the sidecar's answers and config hold. A file that is there is left alone: unchanged, there is nothing to do; changed, the run is refused (exit 3) until the file is moved aside, so an edit is never overwritten. A template-owned file comes back from git history, not from `just update`.
 
-   Each is in the template's `_skip_if_exists` list or outside the template, so copier leaves it alone now and on every `just update`.
-5. **Runs copier** for everything else, into the same staging directory: `uvx --from 'copier>=9.4.0,<10' --with jinja2-time copier copy --trust --defaults --vcs-ref v0.5.0 --data-file <answers> gh:linkml/linkml-project-copier <staging>`, with answers from `templates/answers.yml`; a package install reads its copy in `assets/`, checked offline.
-6. **Neutralises the root assumptions** that remain: the `site_url` and `repo_url` lines of `mkdocs.yml` become `DOCS_URL` and `REPO_URL`; the `linkml-link` and `merged` recipes are appended to `project.justfile` (the file copier merges). With `--adopt`, `config.public.mk`'s `LINKML_SCHEMA_SOURCE_DIR` is pointed at the schema's folder instead, relative to `.linkml/`, and only the `merged` recipe is added. `config.yaml` becomes `generators.yaml`, named in `config.public.mk`, so the generators' settings sit at `.linkml/generators.yaml`; a host's own `.linkml/generators.yaml` keeps the template's name. It checks that no `.linkml/.git` appeared and that `.copier-answers.yml` records the pin.
-7. **Moves the staged files into `.linkml/`**, around whatever is already there. A name both hold is a clash: nothing moves, the names are printed, and the run ends with exit 3. A failure at any earlier step removes the staging directory and nothing else.
-8. **Adds the Step 2 pointers**, then prints the hand-off facts and the Step 4 commands.
+`--repair scripts/linkml-preflight.sh`, in a sidecar or a root project, also replaces a copy an earlier release of this skill wrote, and `--repair justfile` gives an adopted sidecar the lint line that reads the schema file. `--repair generators.yaml` moves a finished project's `config.yaml` to `.linkml/generators.yaml`, the sidecar's or a root project's (`--host` names one elsewhere). When the preflight's `generators` line offers it, ask the person first; a new sidecar needs no asking. What `just update` then does not overwrite is row 20 of [references/template-assumptions.md](references/template-assumptions.md).
 
-**At the root**, items 4 to 7 differ, as [references/layouts.md](references/layouts.md#the-root-run) says, and there are no Step 2 pointers.
-
-`--repair PATH` rewrites one owned file of a finished sidecar (the preflight, the README, the docs pages, `LICENSE`, a dummy file, `project.justfile`'s doorway and `merged` recipes, or an adopted sidecar's `src/<slug>/schema/README.md`). It reads the facts back from the sidecar's answers and config. `just update` restores a template-owned file. `--repair generators.yaml` moves a finished project's `config.yaml` to `.linkml/generators.yaml`, the sidecar's or a root project's (`--host` names one elsewhere). When the preflight's `generators` line offers it, ask the person first; a new sidecar needs no asking. What `just update` then does not overwrite is row 20 of [references/template-assumptions.md](references/template-assumptions.md).
+`--check` writes nothing. It says where a finished sidecar's or root project's template stands against the pin, whether its preflight is this skill's copy, and which owned files, recipes or settings are missing. A `next:` line names the option that puts each right. `--update` moves a finished project's template to the pin with `copier update`. It runs only on a committed, unchanged tree, after checking the two versions copier renders in a copy of the template it fetched once, and leaves the diff uncommitted for a person to read. [references/layouts.md](references/layouts.md#check-and-update) gives every line and check.
 
 ## Step 2 - Point people and agents at the schema (a sidecar; root-level, add-only)
 
@@ -151,7 +136,7 @@ In a sidecar, `just` runs each recipe inside `.linkml/`, so these work from the 
 | `templates/github/linkml-sidecar.yaml` | `.github/workflows/linkml-sidecar.yaml`: on a pull request or push that touches `.linkml/**`, every step runs in `.linkml/` (`working-directory`), installs from `uv.lock` with `--locked`, then `just lint` and `just test`, on one Python version. On the repository's default branch, whatever its name, a second job builds the docs site and keeps it as an artifact. A third publishes it under the `linkml/` subpath of the host's `gh-pages` branch, replacing that subpath alone, only once the repository variable `LINKML_DOCS_ENABLED` is `true` |
 | `templates/forgejo/linkml-sidecar.yaml` | On Forgejo or Codeberg instead: the same gate, in the folder the preflight's `workflows` line names, publishing to Codeberg Pages |
 
-With `--adopt`, add the schema's folder (`"<dir>/**"`) to both `paths:` lists, so an edit to the schema runs the gate too. The template's own workflows under `.linkml/.github/` are inert there and stay as the template's copies. [references/automation.md](references/automation.md) says what each job does, the variable to set, what the Forgejo version changes, and the two one-line suggestions to make to the host.
+With `--adopt`, add the schema's folder (`"<dir>/**"`) to both `paths:` lists, so an edit to the schema runs the gate too; for a schema at the root, add the file and each module it imports. The template's own workflows under `.linkml/.github/` are inert there and stay as the template's copies. [references/automation.md](references/automation.md) says what each job does, the variable to set, what the Forgejo version changes, and the two one-line suggestions to make to the host.
 
 ## Step 6 - Hand off to linkml-author
 
@@ -162,7 +147,7 @@ linkml-author's first run replaces the dummy with the host's model, from the cod
 - which optional pieces (README aside, `llms.txt`, Step 5 workflow) were added, appended to, or left alone because they already existed;
 - whether `.linkml/` is **git-tracked or gitignored**, and which files it already held that the sidecar was installed around;
 - whether the **`linkml_schema` doorway** was created and, if not, the one command that makes it;
-- the pin (`_commit: v0.5.0`) and how the template moves: `cd .linkml && just update` (at the root, `just update`) on a clean tree, then commit `uv.lock` and `.copier-answers.yml` with the diff;
+- the pin (`_commit: v0.5.0`), and that `just update` (in `.linkml/`, or at the root) moves the project to the template's newest tag with `--trust`, which nothing checks, while this skill's `--update` moves it to a later pin with both versions checked. Either runs on the person's request only, on a clean tree; the diff is read, and `uv.lock` and `.copier-answers.yml` are committed with it;
 - at the root: which license file stands or the template wrote, the two switches, that the template's workflows pin actions by tag, and whether `just setup` made the repository;
 - what the sidecar still carries from the template and ignores: the inert `.github/` and `.pre-commit-config.yaml`, and `CODE_OF_CONDUCT.md` and `CONTRIBUTING.md`, which the host's own govern;
 - on a host that already publishes Pages, that `just deploy` must never run from `.linkml/` and the Step 5 docs job is scoped to `linkml/`;

@@ -62,7 +62,7 @@ A company copy of linkml-project-copier takes the place of github.com in one of 
   git config --global url."https://git.example.com/mirrors/linkml-project-copier.git".insteadOf https://github.com/linkml/linkml-project-copier.git
   ```
 
-- `LINKML_TEMPLATE_SRC`, for one run: a URL or a local clone. The answers file then records that source, and `just update` reads from it.
+- `LINKML_TEMPLATE_SRC`, for one run: an address git reads, or a clone on disk outside the repository (a relative path is read from the host's root). The scaffold checks the pin on it, whatever its form. The answers file then records that source, and `just update` and `--update` read from it, so one that carries a user name or a password is refused.
 
 ## No git
 
@@ -78,4 +78,4 @@ Step 5 has a workflow for GitHub and one for Forgejo, which Codeberg runs. [auto
 
 ## What is tested
 
-CI runs the tests on Ubuntu. The scripts are written for bash 3.2 and POSIX tools, so macOS, RHEL and Git for Windows are covered by design rather than by a run there. Run the preflight once on such a host, and report a difference as an issue. CI checks the Forgejo workflow's shape, not a run of it; [CONTRIBUTING.md](https://github.com/noelmcloughlin/schema-sidecar/blob/main/CONTRIBUTING.md) says how a change to it is run with Forgejo's own runner.
+CI runs the tests on Ubuntu, and runs the preflight once more under bash 3.2 with BusyBox tools, in a container, on a sidecar and on a schema file alone. The scripts are written for bash 3.2 and POSIX tools, so macOS, RHEL and Git for Windows are covered by that run and by design, not by a run there. Run the preflight once on such a host, and report a difference as an issue. CI checks the Forgejo workflow's shape, not a run of it; [CONTRIBUTING.md](https://github.com/lmodel/schema-sidecar/blob/main/CONTRIBUTING.md) says how a change to it is run with Forgejo's own runner.
