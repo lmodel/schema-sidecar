@@ -22,8 +22,8 @@ sources:
   - resource: website
 generated:
   by: process:ktl-librarian
-  at: "2026-12-29T23:38:15Z"
-  revision: "270e30199fd8c27b2f1f81fa34b29aab356873b8"
+  at: "2026-12-29T23:50:26Z"
+  revision: "sha256:45e70a5311661bb6f9e019a970c9695395cd7faf7daa0e3db884cc5f7ff4cfed"
 status: draft
 ---
 
@@ -35,7 +35,9 @@ The folder `website/` builds the site that the Knowledge website workflow publis
 - The four files `lokf export` writes are served under `knowledge/`, beside each concept's own Markdown file and its JSON-LD. The bundle log is served as an Atom feed, `knowledge/log.xml`.
 - The README becomes the home page.
 
-The build also looks for `docs/`, the figures in `.assets/`, `CHANGELOG.md` and a LinkML schema, and shows each one it finds. With no schema of the repository's own, the Schema part shows LOKF core, the schema the bundle is written in. The data is the one part a setting turns on: `browse` in `site.toml` names a folder of SQLite databases.
+The build also looks for `SPEC.md`, `docs/`, the figures in `.assets/`, `CHANGELOG.md` and a LinkML schema, and shows each one it finds. With no schema of the repository's own, the site has no Schema part. The bundle's part of the navigation then has a *Bundle schema* line for LOKF core, the schema the bundle is written in.
+
+Databases are found the same way. Each SQLite database in `data/` gets a page under `browse/`, with no setting. `browse` in `site.toml` names a folder to serve in place of `data/`, and `browse = "none"` serves no data.
 
 ## Preview it
 
@@ -47,7 +49,7 @@ scripts/build.sh serve    # http://localhost:1313/schema-sidecar/, rebuilt as yo
 scripts/build.sh preview  # the site as it will be published, at http://localhost:1313/
 ```
 
-`PORT=1400 scripts/build.sh serve` uses another port. Hugo and Pagefind come from PyPI, at the versions `website/pyproject.toml` names and the hashes `website/uv.lock` holds. `scripts/build.sh` first runs `scripts/vendor.sh`, which fetches the libraries the pages run from the npm registry, at the versions and hashes `website/hugo.toml` holds. The site serves those files itself, so no page calls a CDN. Then `scripts/prepare.sh` runs `lokf export` from the toolkit that `.lokf/uv.lock` pins.
+`PORT=1400 scripts/build.sh serve` uses another port. Hugo and Pagefind come from PyPI, at the versions `website/pyproject.toml` names and the hashes `website/uv.lock` holds. `scripts/build.sh` first runs `scripts/vendor.sh`, which fetches the libraries the pages run from the npm registry, at the versions and hashes `website/hugo.toml` holds. The site serves those files itself, so no page calls a CDN. Where PyPI is blocked, name a mirror of it in `UV_DEFAULT_INDEX`. Where the npm registry is blocked, name a mirror of it in the repository's `.npmrc`. Then `scripts/prepare.sh` runs `lokf export` from the toolkit that `.lokf/uv.lock` pins.
 
 ## What to edit
 

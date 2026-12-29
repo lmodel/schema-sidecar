@@ -2,6 +2,8 @@
 
 ## 2026-12-29
 
+* **Changed**: Knowledge website says that databases in `data/` are published with no setting, that LOKF core has a *Bundle schema* line and not a Schema part, and how to build behind a mirror.
+* **Changed**: Security policy says that a `release` job waits for a reviewer, and that the job attaching the package's checksums runs in no environment.
 * **Changed**: Who owns which file gives the skill the doorway and `merged` recipes in place of `.linkmllint.yaml`, names the lint line as the one exception, and adds `--check` and `--update`.
 * **Changed**: Four cases, one skill (was Three cases) adds the project at the root of an empty repository, and how the scaffold chooses.
 * **Changed**: Domain schema names the one exception to writing in `.lokf/`, a file a person names, as linkml-author states.

@@ -24,8 +24,8 @@ sources:
   - resource: .github/workflows/scorecard.yml
 generated:
   by: process:ktl-librarian
-  at: "2026-12-29T23:38:15Z"
-  revision: "270e30199fd8c27b2f1f81fa34b29aab356873b8"
+  at: "2026-12-29T23:50:26Z"
+  revision: "sha256:eadfa1afad1bac283c0c5e27cdc0eedf709d9b4dfb4cefbf0e13fcb62d79037f"
 status: draft
 ---
 
@@ -42,7 +42,7 @@ Only the latest release receives fixes.[^security-supported-versions] A security
 ## What holds each surface
 
 - `validate.yml` and `knowledge-registrar.yaml` run on pull requests in read-only jobs, and the tests install the versions `tests/requirements.txt` pins.
-- `publish.yml` and `pypi.yml` are dispatched by hand. Their write scopes sit in the `release` environment, limited to `main`, and the `pypi` environment, limited to `v*` tags.
+- `publish.yml` and `pypi.yml` are dispatched by hand. Tagging and releasing run in the `release` environment, limited to `main`, where a job waits for a required reviewer's approval. The upload runs in the `pypi` environment, limited to `v*` tags. The job that attaches the package's checksums holds `contents: write` outside any environment.
 - `semantic-release.yml` runs semantic-release with `--dry-run` only, and commits the promoted changelog section itself.
 - `knowledge-website.yaml` builds under a read-only token, and only its deploy job can write to Pages.
 - `scorecard.yml` and `codeql.yml` publish the OpenSSF Scorecard and scan the code from a read-only checkout.
