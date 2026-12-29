@@ -2,9 +2,10 @@
 # this file holds everything that is the same on every site. The ktl-website
 # skill wrote this file once and never replaces it.
 
-# The site's address: the owner's GitHub Pages domain and the repository's
-# name under it. A user site (the <owner>.github.io repository) or a custom
-# domain has no name after the domain: "https://docs.example.org/".
+# The site's address, ending in /, where Pages serves the site; the
+# preflight's address line reads it from the Pages API. A project site's is
+# "https://<owner>.github.io/<name>/"; a user site, a custom domain and a
+# private site's own domain have no name after the domain.
 baseURL = "https://lmodel.github.io/schema-sidecar/"
 
 # The site's title, in the header and on every social card.
@@ -17,7 +18,8 @@ description = "Two Agent Skills that give a repository a LinkML data model: link
 repo = "https://github.com/lmodel/schema-sidecar"
 
 # Everything below is optional. The site finds the README, the docs, the
-# figures, the changelog, a LinkML schema and a workspace by itself.
+# figures, the changelog, a LinkML schema, an exhibit and a workspace by
+# itself.
 
 # The default branch, when it is not main, and the tag a release carries,
 # when it is not v<version>.
@@ -29,13 +31,34 @@ repo = "https://github.com/lmodel/schema-sidecar"
 # logo = ".assets/logo.svg"
 # logoDark = ".assets/logo-dark.svg"
 
-# The data: a folder of SQLite databases and their Datasette metadata, from
-# the repository's root, served under browse/ with a page that opens each in
-# Datasette Lite, and the command that writes the folder when it holds no
-# database. The databases go on the public site, so none is served until
-# this is set.
+# The folder the README, SPEC.md, docs/, the changelog and .assets/ come
+# from, when it is not the repository's root, such as a fork's .linkml/
+# sidecar.
+# source = ".linkml"
+# The folder of a LinkML project whose src/<name>/schema/ the site shows,
+# when it is neither the root nor .linkml/.
+# linkml = "my-project"
+# Or the schema file itself, when no src/<name>/schema/ holds it: a path
+# from the root, or pkg:<package>/<path> for one inside a Python package
+# that the environment of the uv project schemaProject names holds.
+# schema = "pkg:my_package/schema/my_schema.yaml"
+# schemaProject = "my-project"
+
+# The data. By itself the site serves, under browse/, the SQLite databases
+# in data/ with their Datasette metadata, a database it makes of the files
+# of each folder of data/, and one of the schema's examples in tests/data,
+# each with a page that shows its tables in the reader's browser. browse
+# names a folder of SQLite databases, from the repository's root, to serve
+# in place of data/, and browseBuild the command that writes that folder
+# when it holds no database. browse = "none" serves no data.
 # browse = "my-project/browse"
 # browseBuild = "just build-browse"
+
+# The exhibit the home page leads with, when the repository holds more than
+# one exhibit.json, or when the one card builds its pages with a command,
+# which the site runs for the card named here alone: the path of its card.
+# exhibit = "none" leaves it out.
+# exhibit = "demo/exhibit.json"
 
 # More folders under docs/ that are not pages.
 # docsExclude = ["templates-linkml", "elements", "drafts"]
