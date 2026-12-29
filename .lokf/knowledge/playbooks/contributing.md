@@ -36,7 +36,7 @@ generated:
 status: draft
 verified:
   - by: process:ktl-librarian
-    at: "2026-10-22T15:14:26Z"
+    at: "2026-12-29T23:53:36Z"
 ---
 
 # Overview
