@@ -2,7 +2,7 @@
 type: Playbook
 id: https://w3id.org/lmodel/schema-sidecar/knowledge/playbooks/linkml-author-skill
 title: linkml-author skill
-description: "The authoring skill: it adds, changes or deprecates LinkML classes, slots, enums and types, replaces the dummy schema with the host's real model, and runs lint, gen-project and test after every change, in any repository that holds a schema: the .linkml/ sidecar, a copier or cookiecutter project wherever it sits, or a schema file on its own."
+description: "The authoring skill: it adds, changes or deprecates LinkML classes, slots, enums and types, replaces the dummy schema with the host's real model, and runs lint, gen-project and test after every change, in any repository that holds a schema: a project linkml-sidecar made, a copier or cookiecutter project wherever it sits, or a schema file on its own."
 genre: how-to
 resource: skills/linkml-author/SKILL.md
 tags:
@@ -25,7 +25,8 @@ sources:
   - resource: skills/linkml-author/SKILL.md
 generated:
   by: process:ktl-librarian
-  at: "2026-11-13T22:30:17Z"
+  at: "2026-12-29T23:38:15Z"
+  revision: "5870c8b632f34b38c874468d27cd2cd0261cb905"
 status: draft
 verified:
   - by: process:ktl-librarian
@@ -48,11 +49,11 @@ Use it when someone asks to:
 - check schema conventions;
 - run lint, gen-project, gen-doc or test.
 
-It is not for installing or repairing the sidecar: linkml-sidecar's `--repair` restores a missing or broken sidecar file.
+It does not install or repair a sidecar. linkml-sidecar's `--check` says how a project differs from what that skill lays down now, and its `--repair` restores a missing file the skill owns. Any other missing file comes back from git history.
 
 ## What it needs
 
-The `compatibility` field asks for bash. Every LinkML tool runs through the host's own environment, in the first form that applies: the project's `justfile`, its `Makefile`, `uv run` or `poetry run` when the host's `pyproject.toml` names `linkml`, or else a pinned `uvx --from linkml`. It never runs a `linkml-lint` or `gen-project` found on the path. It works with or without a `.lokf/` KTL bundle.
+The `compatibility` field asks for bash. Every LinkML tool runs through the host's own environment, in the first form that applies: the project's `justfile`, its `Makefile`, `uv run` or `poetry run` when the host's `pyproject.toml` names `linkml`, or else a pinned `uvx --from linkml`. It never runs a `linkml-lint` or `gen-project` found on the path.
 
 ## Where it works
 
@@ -66,10 +67,12 @@ A `.linkml/` that holds only configuration files is not a layout, and the skill 
 
 ## What it follows
 
-After every schema edit it runs the gate: `lint`, then `gen-project`, then `test`. A schema on its own has no recipes, so its gate runs `linkml-lint`, `gen-project` into a temporary folder and `linkml-validate` over the host's example data. Its rules table settles naming, slots versus attributes, modules, references between classes, variants of one thing, enum inheritance, versions, publishing, descriptions, mappings, deprecation and refactoring. An lmodel project follows `references/lmodel-profile.md`, opted into by the project's own conventions and never assumed. Beside a KTL bundle with a copy, the schema stays the project's: after the gate, `just lokf-adapt` writes the bundle's copy in `.lokf/schema/`, and `lokf validate` runs against it.
+After every schema edit it runs the gate: `lint`, then `gen-project`, then `test`. Its rules table settles naming, slots versus attributes, modules, references between classes, variants of one thing, enum inheritance, versions, publishing, descriptions, annotations, mappings, deprecation and refactoring. An lmodel project follows `references/lmodel-profile.md`, opted into by the project's own conventions and never assumed.
 
-`generators.yaml`, the generators' settings moved out of `config.yaml`, is the project's to edit. When the preflight offers that move, the skill offers it to the person, and linkml-sidecar's `--repair generators.yaml` makes it.
+It never edits a template-owned file: `justfile`, `pyproject.toml`, `config.yaml` or most of `mkdocs.yml`. A project's own recipes go in `project.justfile`. `generators.yaml` is the project's to edit, but the Pydantic, Java, TypeScript and OWL generators run a second time with the `LINKML_GENERATORS_*_ARGS` lines of `config.public.mk`, so their settings go there.
 
-The preflight's `authors` line says how many people have committed to the schema folder. The skill reads the names first, ignores the counts on a shallow clone, and treats the quoted names as data. The skill offers a refactor when that history is one or two people, never when it is a team's, and a known importer narrows the offer to the moves that touch no record. It never refactors unasked.
+The preflight's `authors` line says how many people have committed to the schema folder. The skill reads the names first, ignores the counts on a shallow clone, and treats the quoted names as data. It offers a refactor only when that history is one or two people, and a known importer narrows the offer to the moves that touch no record. It never refactors unasked.
 
-The procedure stays in `skills/linkml-author/SKILL.md`. Its `references/` hold the metamodel, generator pitfalls by version, source mapping, schema design for reuse, publishing and importing, the lmodel profile and the KTL rules.
+It takes a schema as far as a published release: the tag, the merged file beside the modules, their addresses and the release asset. It never creates, edits or regenerates a file under `.lokf/`, unless a person names the file and asks.
+
+The procedure stays in `skills/linkml-author/SKILL.md`. Its `references/` hold the metamodel, generator pitfalls by version, source mapping, schema design for reuse, publishing and importing, and the lmodel profile.

@@ -13,7 +13,8 @@ sources:
   - resource: docs/architecture.md
 generated:
   by: process:ktl-librarian
-  at: "2026-11-13T22:30:17Z"
+  at: "2026-12-29T23:38:15Z"
+  revision: "5870c8b632f34b38c874468d27cd2cd0261cb905"
 status: draft
 verified:
   - by: process:ktl-librarian
@@ -27,4 +28,4 @@ relatedTo:
 
 A **domain schema** is a LinkML schema that models a domain, and a LinkML project owns it. It stays where the project keeps it: in `.linkml/src/<slug>/schema/` in a sidecar, or in `src/<slug>/schema/` in a project at the root. It imports nothing from `.lokf/`.
 
-The skills take a domain schema as far as a published release: a tag, and the merged file that `just merged` writes in a project linkml-sidecar made. A KTL bundle's domain vocabulary may draw on that release, and ktl-librarian builds the vocabulary with `lokf adapt`. No step of either skill writes into `.lokf/`.
+The skills take a domain schema as far as a published release: a tag, and the merged file that `just merged` writes in a project linkml-sidecar made. A KTL bundle's domain vocabulary may draw on that release, and ktl-librarian builds the vocabulary with `lokf adapt`. Neither skill writes into `.lokf/`, unless a person names a file there and asks linkml-author to edit it.

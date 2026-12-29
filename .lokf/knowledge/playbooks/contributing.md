@@ -2,30 +2,37 @@
 type: Playbook
 id: https://w3id.org/lmodel/schema-sidecar/knowledge/playbooks/contributing
 title: Contributing
-description: "The contributor checklist: development setup, the fast tests, the slow tests and the clone of the pinned template they need, the install smoke test, what to run before a pull request, how to move the linkml-project-copier template pin, and how action pins in the GitHub and Forgejo workflow templates follow Dependabot."
+description: "The contributor checklist: development setup, the fast tests, the slow tests and the clone of the pinned template they need, building the PyPI package, the install smoke test, what to run before a pull request, and how to move the template pin, change the preflight and copy action pins into the workflow templates."
 genre: how-to
 resource: CONTRIBUTING.md
 tags:
   - contributing
   - tests
   - template pin
+  - pypi
   - forgejo
 dependsOn:
   - https://w3id.org/lmodel/schema-sidecar/knowledge/services/repository-contract
 references:
   - https://w3id.org/lmodel/schema-sidecar/knowledge/glossary/template-pin
   - https://w3id.org/lmodel/schema-sidecar/knowledge/references/template-assumptions
+  - https://w3id.org/lmodel/schema-sidecar/knowledge/services/schema-sidecar-package
   - https://w3id.org/lmodel/schema-sidecar/knowledge/policies/releasing
   - https://w3id.org/lmodel/schema-sidecar/knowledge/policies/ai-covenant
   - https://w3id.org/lmodel/schema-sidecar/knowledge/policies/code-of-conduct
 sources:
   - resource: CONTRIBUTING.md
+    id: contributing-known-tags
+    excerpt: add the pin it replaces to `KNOWN_TAGS` in `linkml-scaffold.py` so `--update` can check it
   - resource: .github/pull_request_template.md
   - resource: tests/conftest.py
   - resource: scripts/smoke-test-install.sh
+  - resource: scripts/carry-template.py
+  - resource: scripts/copy-template-pins.py
 generated:
   by: process:ktl-librarian
-  at: "2026-10-22T18:19:05Z"
+  at: "2026-12-29T23:38:15Z"
+  revision: "5870c8b632f34b38c874468d27cd2cd0261cb905"
 status: draft
 verified:
   - by: process:ktl-librarian
@@ -34,7 +41,7 @@ verified:
 
 # Overview
 
-There is no build step: the skills are Markdown, YAML, shell and Python. Clone the repository, then run the contract and the fast tests:
+The skills need no build step: they are Markdown, YAML, shell and Python. Only the PyPI package is built. Clone the repository, then run the contract and the fast tests:
 
 ```bash
 bash scripts/validate-repository.sh
@@ -48,6 +55,13 @@ git clone --branch v0.5.0 https://github.com/linkml/linkml-project-copier .templ
 LINKML_SIDECAR_SLOW=1 uv run --no-project --with-requirements tests/requirements.txt pytest -m slow
 ```
 
+To build the package, carry the template from that clone first. The build fails without it:
+
+```bash
+python3 scripts/carry-template.py --clone .template-cache/linkml-project-copier
+uv build --build-constraints .pypi/requirements.txt --require-hashes
+```
+
 To try a change end to end, run `bash scripts/smoke-test-install.sh "$PWD"`. It installs the skills from your clone into a throwaway repository with `npx skills`, then runs the installed preflight and the scaffold's dry run from there.
 
 ## Before a pull request
@@ -55,13 +69,31 @@ To try a change end to end, run `bash scripts/smoke-test-install.sh "$PWD"`. It 
 - Run `bash scripts/validate-repository.sh` and `pytest`. CI runs both, plus ShellCheck, `actionlint`, markdownlint, lychee, codespell, the install smoke test and the slow tests.
 - Run `gh skill publish --dry-run` if you have the GitHub CLI. It is the Agent Skills spec check that `validate.yml` runs.
 - Add a line or two under `## [Unreleased]` in `CHANGELOG.md` when a change alters what a skill does.
-- To move the template pin, change `LINKML_TEMPLATE_REF` and `LINKML_TEMPLATE_SHA` in the scaffold driver, re-walk `template-assumptions.md` against the new version and bump its heading, re-run the slow tests, and update the version in `SKILL.md`'s Sources note. The contract holds every mention to the one pin.
-- A template file under `templates/github/` or `templates/forgejo/` names every action by commit SHA, with its version in a comment.
-- Dependabot does not reach either folder, so copy each bump of the repository's own workflows into both in the same pull request. The contract fails until they agree.
-- `actionlint` cannot read the Forgejo template, which names Codeberg's runner label and each action by its full address, so `tests/test_forgejo_workflow.py` holds its shape. Run a change to it once with `forgejo-runner exec --image ghcr.io/catthehacker/ubuntu:act-latest`, Codeberg's default image.
 
 The pull request template's checklist is the short form of this list.
+
+## Moving the template pin
+
+1. Change `LINKML_TEMPLATE_REF` and `LINKML_TEMPLATE_SHA` in the scaffold driver.
+2. Add the pin it replaces to `KNOWN_TAGS` in `linkml-scaffold.py`, so `--update` can check it.[^contributing-known-tags]
+3. Re-walk `template-assumptions.md` against the new version and bump its heading.
+4. Re-run the slow tests, and update the version in the Sources note of linkml-sidecar's `SKILL.md`.
+5. Push the new tag to `lmodel/linkml-project-copier`, where `pypi.yml` fetches the template.
+
+The contract holds every mention to the one pin.
+
+## Changing the preflight
+
+Add the hash of the copy the change replaces to `EARLIER_PREFLIGHTS` in `linkml-scaffold.py`, so `--repair` replaces that copy in a host. `tests/test_history.py` names a missing entry.
+
+## Changing a workflow template
+
+- A file under `templates/github/` or `templates/forgejo/` names every action by commit SHA, with its version in a comment.
+- Dependabot does not reach either folder. Run `python3 scripts/copy-template-pins.py` on its weekly pull request and commit the result. The contract fails until the pins agree.
+- `actionlint` cannot read the Forgejo template, which names Codeberg's runner label and each action by its full address, so `tests/test_forgejo_workflow.py` holds its shape. Run a change to it once with `forgejo-runner exec --image ghcr.io/catthehacker/ubuntu:act-latest`, Codeberg's default image.
 
 ## Editing scope
 
 A change to what an agent should do needs its reason in the pull request, and keeps the boundary: linkml-sidecar installs and repairs, linkml-author authors, and neither edits a generated file or a template-owned one.
+
+[^contributing-known-tags]: CONTRIBUTING.md, Before opening a pull request

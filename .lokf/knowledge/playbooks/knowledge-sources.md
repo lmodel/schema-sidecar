@@ -9,29 +9,46 @@ sources:
   - resource: README.md
   - resource: docs
   - resource: CONTRIBUTING.md
-  - resource: CHANGELOG.md
   - resource: AI_COVENANT.md
   - resource: CODE_OF_CONDUCT.md
-  - resource: LICENSE
-  - resource: llms.txt
+  - resource: SECURITY.md
+  - resource: CHANGELOG.md
   - resource: .claude-plugin
   - resource: skills/linkml-sidecar
   - resource: skills/linkml-author
   - resource: scripts
-  - resource: tests
-  - resource: pytest.ini
+  - resource: tests/conftest.py
+  - resource: pyproject.toml
+  - resource: src/schema_sidecar
+  - resource: .pypi
+  - resource: .release
+  - resource: .releaserc.json
   - resource: .github
-  - resource: .gitignore
-  - resource: .markdownlint-cli2.jsonc
-  - resource: lychee.toml
   - resource: website
 generated:
   by: process:ktl-librarian
-  at: "2026-11-15T03:16:32Z"
+  at: "2026-12-29T23:38:15Z"
 status: draft
 verified:
   - by: process:ktl-librarian
     at: "2026-10-22T15:14:26Z"
+exclusions:
+  - resource: LICENSE
+    reason: It is the Apache-2.0 text, which the License section of docs/architecture.md names.
+  - resource: llms.txt
+    reason: It points agents at the skills and this bundle, and states nothing the skills and docs/install.md do not.
+  - resource: tests
+    reason: Beyond conftest.py, which says how to run them, the tests exercise the scripts and describe no behaviour of their own.
+  - resource: pytest.ini
+    reason: It configures pytest for this repository's own tests.
+  - resource: .gitignore
+    reason: It names local and build files, and says nothing about the skills.
+  - resource: .markdownlint-cli2.jsonc
+    reason: It configures the Markdown lint of this repository's own files.
+  - resource: lychee.toml
+    reason: It configures the link check of this repository's own files.
+  - resource: .github/PULL_REQUEST_TEMPLATE/knowledge-sync.md
+    reason: It is a copy of a ktl-sidecar template, which keeps this bundle and not the skills.
 ---
 
 # Overview
@@ -40,23 +57,22 @@ This bundle is derived from the repository's own files. Each row names a source,
 
 | Source | Yields | Re-check |
 | --- | --- | --- |
-| `skills/linkml-sidecar/SKILL.md`, `skills/linkml-author/SKILL.md` | one `Playbook` per skill | the frontmatter `description` and `compatibility`, and the Scope section |
-| `skills/linkml-sidecar/scripts/`, `templates/scripts/`, `templates/github/`, `templates/forgejo/` | `Service` for the scaffold, the preflight and the workflow | each script's header comment and the workflow's jobs |
-| `skills/linkml-sidecar/references/`, `skills/linkml-author/references/` | `Document`, `Explanation` and `GlossaryTerm` concepts, the portability page among them | the headings, and the template version in `template-assumptions.md` |
-| `skills/linkml-sidecar/templates/linkml/` | the dummy schema term | the `plain/` and `lokf/` schema files |
-| `README.md` | the KTL reference and the sidecar term's opening | the doorway paragraph and its links |
+| `skills/linkml-sidecar/SKILL.md`, `skills/linkml-author/SKILL.md` | one `Playbook` per skill, and the glossary | the frontmatter `description` and `compatibility`, the Scope section and the guardrails |
+| `skills/linkml-sidecar/scripts/`, `templates/scripts/`, `templates/github/`, `templates/forgejo/` | `Service` for the scaffold, the preflight and the workflow | each script's header comment and options, and the workflow's jobs |
+| `skills/linkml-sidecar/references/`, `skills/linkml-author/references/` | a `Document` for the layouts, assumptions, portability, schema design and publishing pages | the headings, and the template version in `template-assumptions.md` |
+| `skills/linkml-sidecar/templates/linkml/` | the dummy schema term, and part of file ownership | the `schema/plain/` files, and the ownership table of the sidecar's README |
+| `README.md`, `docs/architecture.md` | the four cases, the sidecar term, file ownership, and the KTL and linkml-project-copier references | the section headings |
 | `docs/install.md`, `.claude-plugin/` | the install playbook | the section headings and the commands |
-| `docs/architecture.md` | the three cases, the sidecar term, file ownership, and the KTL and linkml-project-copier references | the section headings |
-| `CONTRIBUTING.md`, `.github/pull_request_template.md`, `tests/conftest.py`, `scripts/smoke-test-install.sh` | the contributing playbook and the release policy | the checklist and the Releasing section |
+| `CONTRIBUTING.md`, `.github/pull_request_template.md`, `tests/conftest.py`, `scripts/smoke-test-install.sh`, `scripts/copy-template-pins.py` | the contributing playbook | the checklist |
+| `CONTRIBUTING.md`, `CHANGELOG.md`, `.releaserc.json`, `.release/`, and the `semantic-release.yml` and `publish.yml` workflows | the release policy | the Releasing section and each workflow's header |
+| `pyproject.toml`, `src/schema_sidecar/`, `scripts/carry-template.py`, `.pypi/`, `.github/workflows/pypi.yml` | the schema-sidecar package | the command's options and the workflow's jobs |
 | `scripts/validate-repository.sh`, `.github/workflows/validate.yml`, `.github/dependabot.yml` | the repository contract | the numbered check comments and the job names |
-| `AI_COVENANT.md`, `CODE_OF_CONDUCT.md` | `Policy` | the section headings |
-| `website/`, `.github/workflows/knowledge-website.yaml` | the knowledge website playbook | `website/README.md` and the comments in `website/site.toml` |
+| `AI_COVENANT.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md` | `Policy` | the section headings |
+| `website/`, `.github/workflows/knowledge-website.yaml` | the knowledge website playbook | `website/README.md`, the comments in `website/site.toml`, and the header of `website/scripts/build.sh` |
 
 ## Left out on purpose
 
-- `LICENSE` is the Apache-2.0 text, which the License section of `docs/architecture.md` states.
-- `CHANGELOG.md` records history; the release policy cites it for its format only.
-- `llms.txt` points agents at the skills and this bundle, and states nothing the skills do not.
-- `tests/` beyond `conftest.py`, and `pytest.ini`, exercise the scripts and describe no behaviour of their own.
-- `.gitignore`, `.markdownlint-cli2.jsonc` and `lychee.toml` configure tools for this repository's own checks.
-- The other `.github/workflows/knowledge-*.yaml` workflows and `.github/PULL_REQUEST_TEMPLATE/knowledge-sync.md` are ktl-sidecar's copies, which keep this bundle, not the skills.
+The `exclusions` list of this concept names each file left out, with its reason. Two groups inside a listed folder yield no concept either:
+
+- The other `.github/workflows/knowledge-*.yaml` workflows are ktl-sidecar's copies, which keep this bundle, not the skills.
+- The metamodel, generator, source-mapping and lmodel pages in `skills/linkml-author/references/` are working detail for an author at the schema, and the skill's own page says when to open each.

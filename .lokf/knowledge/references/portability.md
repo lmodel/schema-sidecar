@@ -2,11 +2,16 @@
 type: Document
 id: https://w3id.org/lmodel/schema-sidecar/knowledge/references/portability
 title: Portability
-description: "Which hosts the linkml sidecar works on and what each one loses: macOS, RHEL 8 and 9, WSL2, Windows with Git for Windows or PowerShell, a company proxy, TLS certificates or package mirror, Codeberg and Forgejo, GitLab, no forge, no git, and the template from a company copy instead of github.com."
+description: "Which hosts linkml-sidecar works on and what each one loses: macOS, RHEL, WSL2, Windows with Git for Windows or PowerShell, a company proxy, TLS certificates or package mirror, Codeberg and Forgejo, GitLab, no forge, no git, and the template from the PyPI package or a company copy instead of github.com."
 genre: reference
 resource: skills/linkml-sidecar/references/portability.md
 sources:
   - resource: skills/linkml-sidecar/references/portability.md
+    id: portability-rhel-python
+    excerpt: linkml-sidecar needs Python 3.11 or later, and the `python3` of RHEL 9 and RHEL 8 is older.
+  - resource: skills/linkml-sidecar/references/portability.md
+    id: portability-tested
+    excerpt: CI runs the tests on Ubuntu, and runs the preflight once more under bash 3.2 with BusyBox tools, in a container, on a sidecar and on a schema file alone.
 tags:
   - portability
   - RHEL
@@ -18,12 +23,14 @@ tags:
 references:
   - https://w3id.org/lmodel/schema-sidecar/knowledge/services/linkml-preflight
   - https://w3id.org/lmodel/schema-sidecar/knowledge/services/linkml-sidecar-workflow
+  - https://w3id.org/lmodel/schema-sidecar/knowledge/services/schema-sidecar-package
   - https://w3id.org/lmodel/schema-sidecar/knowledge/references/linkml-project-copier
 isPartOf:
   - https://w3id.org/lmodel/schema-sidecar/knowledge/playbooks/linkml-sidecar-skill
 generated:
   by: process:ktl-librarian
-  at: "2026-10-22T18:19:05Z"
+  at: "2026-12-29T23:38:15Z"
+  revision: "5870c8b632f34b38c874468d27cd2cd0261cb905"
 status: draft
 ---
 
@@ -37,7 +44,7 @@ Run the preflight first. Before the sidecar exists, run `bash <skill>/templates/
 
 - Linux with git and GitHub runs everything.
 - macOS runs everything, on the stock bash 3.2.
-- RHEL 9 and 8 run everything. RHEL 9's `python3` is 3.9, which is enough for the scaffold and copier, but the project needs 3.10. uv downloads a Python for the project when it may, or `sudo dnf install python3.12` installs one. RHEL 8's `python3` is 3.6, which the scaffold passes over by running through `uv run`. Set `UV_PYTHON=3.12` there as well.
+- RHEL 9 and 8 run everything once a newer Python is there. linkml-sidecar needs Python 3.11 or later, and the `python3` of both is older.[^portability-rhel-python] uv downloads one when it may, or `sudo dnf install python3.12` installs one. Set `UV_PYTHON=3.12` there as well, or uv runs copier on the old `python3`. RHEL 10's `python3` is 3.12 already.
 - WSL2 runs everything. The template's justfile refuses `just clean` until `JUST_TEMPDIR` is set, for example with `export JUST_TEMPDIR=/tmp`. Keep the repository on the Linux file system rather than under `/mnt/c`.
 - Windows with Git for Windows runs everything from its bash. The `ln -s` doorway is lost, and a junction made with `mklink /J linkml_schema .linkml\src\<slug>\schema` takes its place.
 - Windows PowerShell runs uv, copier, just and the generators. The two scripts are bash, so run them through Git for Windows' bash.
@@ -60,13 +67,19 @@ Each setting belongs on the machine or the runner, never in the repository. The 
 
 ## The template without github.com
 
+The schema-sidecar package on PyPI carries the template inside linkml-sidecar. Skills installed from it lay down the project with no network for the template. The answers file still names `gh:linkml/linkml-project-copier` at the pinned tag, so `just update` works later as it would from a clone.
+
 A company copy of linkml-project-copier can take the place of github.com in one of two ways. The copy must carry the template's tags, because the scaffold checks that the copy's tag names the commit it pins.
 
 - A git `url.<copy>.insteadOf https://github.com/linkml/linkml-project-copier.git` rule applies to every clone on the machine. With this rule, the answers file still names the template as `gh:linkml/linkml-project-copier`.
-- `LINKML_TEMPLATE_SRC` names a URL or a local clone for one run. The answers file then records that source, and `just update` reads from it.
+- `LINKML_TEMPLATE_SRC` names an address git reads, or a clone on disk outside the repository, for one run. The answers file then records that source, and `just update` and `--update` read from it. An address that carries a user name or a password is refused.
 
 ## Synced folders and what is tested
 
 OneDrive, Dropbox, Drive and iCloud drop the `linkml_schema` link, and `just --justfile .linkml/justfile linkml-link` recreates it. Exclude `.linkml/.venv/` from the sync.
 
-CI runs the tests on Ubuntu. The scripts are written for bash 3.2 and POSIX tools, so macOS, RHEL and Git for Windows are covered by design rather than by a run there.
+CI runs the tests on Ubuntu, and runs the preflight once more under bash 3.2 with BusyBox tools, in a container.[^portability-tested] The scripts are written for bash 3.2 and POSIX tools, so macOS, RHEL and Git for Windows are covered by that run and by design, not by a run there.
+
+[^portability-rhel-python]: skills/linkml-sidecar/references/portability.md, RHEL
+
+[^portability-tested]: skills/linkml-sidecar/references/portability.md, What is tested
