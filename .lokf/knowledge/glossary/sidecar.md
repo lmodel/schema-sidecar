@@ -15,7 +15,8 @@ sources:
   - resource: skills/linkml-sidecar/SKILL.md
 generated:
   by: process:ktl-librarian
-  at: "2026-10-22T18:19:05Z"
+  at: "2026-12-29T23:38:15Z"
+  revision: "5870c8b632f34b38c874468d27cd2cd0261cb905"
 status: draft
 verified:
   - by: process:ktl-librarian
@@ -32,4 +33,6 @@ One workflow checks the schema on every pull request that touches it. Nothing in
 
 The schema is the source: everything the generators write is build output.
 
-Upstream LinkML may also name `.linkml/` for its configuration files. Only `.linkml/.copier-answers.yml` marks a sidecar, and the scaffold installs around any other files it finds there.
+Upstream LinkML may also name `.linkml/` for its configuration files. Only `.linkml/.copier-answers.yml` marks a sidecar. The scaffold installs around configuration files it finds there. It refuses a name both hold, and a `.linkml/` that holds project files without answers.
+
+An empty repository gets no sidecar, because the project goes at its root. `.linkml/` there holds only the generators' settings and the preflight's copy.

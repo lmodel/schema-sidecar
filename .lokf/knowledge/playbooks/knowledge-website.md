@@ -17,11 +17,13 @@ sources:
   - resource: website/site.toml
   - resource: website/hugo.toml
   - resource: website/scripts/build.sh
+  - resource: website/scripts/vendor.sh
   - resource: .github/workflows/knowledge-website.yaml
   - resource: website
 generated:
   by: process:ktl-librarian
-  at: "2026-11-15T03:16:32Z"
+  at: "2026-12-29T23:38:15Z"
+  revision: "270e30199fd8c27b2f1f81fa34b29aab356873b8"
 status: draft
 ---
 
@@ -33,11 +35,11 @@ The folder `website/` builds the site that the Knowledge website workflow publis
 - The four files `lokf export` writes are served under `knowledge/`, beside each concept's own Markdown file and its JSON-LD. The bundle log is served as an Atom feed, `knowledge/log.xml`.
 - The README becomes the home page.
 
-The build also looks for `docs/`, the figures in `.assets/`, `CHANGELOG.md` and a LinkML schema, and shows each one it finds. The data is the one part a setting turns on: `browse` in `site.toml` names a folder of SQLite databases.
+The build also looks for `docs/`, the figures in `.assets/`, `CHANGELOG.md` and a LinkML schema, and shows each one it finds. With no schema of the repository's own, the Schema part shows LOKF core, the schema the bundle is written in. The data is the one part a setting turns on: `browse` in `site.toml` names a folder of SQLite databases.
 
 ## Preview it
 
-Preview the site with bash, git and [uv](https://docs.astral.sh/uv/). Run these from `website/`:
+Preview the site with bash, git, [uv](https://docs.astral.sh/uv/) and npm. Run these from `website/`:
 
 ```bash
 scripts/build.sh          # dist/, with the search index, then checks every link between its pages
@@ -45,7 +47,7 @@ scripts/build.sh serve    # http://localhost:1313/schema-sidecar/, rebuilt as yo
 scripts/build.sh preview  # the site as it will be published, at http://localhost:1313/
 ```
 
-`PORT=1400 scripts/build.sh serve` uses another port. Hugo and Pagefind come from PyPI, at the versions `website/pyproject.toml` names and the hashes `website/uv.lock` holds. `scripts/prepare.sh` runs first. It runs `lokf export` from the toolkit that `.lokf/uv.lock` pins.
+`PORT=1400 scripts/build.sh serve` uses another port. Hugo and Pagefind come from PyPI, at the versions `website/pyproject.toml` names and the hashes `website/uv.lock` holds. `scripts/build.sh` first runs `scripts/vendor.sh`, which fetches the libraries the pages run from the npm registry, at the versions and hashes `website/hugo.toml` holds. The site serves those files itself, so no page calls a CDN. Then `scripts/prepare.sh` runs `lokf export` from the toolkit that `.lokf/uv.lock` pins.
 
 ## What to edit
 
@@ -57,4 +59,4 @@ Those two files and `website/README.md` are the repository's own. Every other fi
 
 ## Publishing
 
-`.github/workflows/knowledge-website.yaml` builds the site on a pull request that touches its inputs, with the link check, and deploys nothing. A weekly run rebuilds it from the default branch. The `deploy` job runs for the default branch only, once the repository variable `KNOWLEDGE_WEBSITE_ENABLED` is `true`. Before setting it, tell Pages once to take its site from Actions, under Settings, Pages, Source. Set the variable under Repository variables, not on an environment, because a job's `if:` sees only repository and organization variables.
+`.github/workflows/knowledge-website.yaml` builds the site on a pull request that touches its inputs, with the link check, and deploys nothing. A weekly run rebuilds it from the default branch, which also picks up a promoted changelog, since that commit skips CI. The `deploy` job runs for the default branch only, once the repository variable `KNOWLEDGE_WEBSITE_ENABLED` is `true`. Before setting it, tell Pages once to take its site from Actions, under Settings, Pages, Source. Set the variable under Repository variables, not on an environment, because a job's `if:` sees only repository and organization variables.

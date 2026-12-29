@@ -16,9 +16,15 @@ relatedTo:
   - https://w3id.org/lmodel/schema-sidecar/knowledge/references/schema-design
 sources:
   - resource: skills/linkml-author/references/publishing.md
+    id: publishing-adapt
+    excerpt: lokf's `adapt`, released in lokf 0.9.0, makes a copy that can sit beside `lokf.yaml`.
+  - resource: skills/linkml-author/references/publishing.md
+    id: publishing-lint-importmap
+    excerpt: "`linkml-lint` does not take an importmap: on 1.12.2 it asked the prefix's address for such an import, and failed without a network."
 generated:
   by: process:ktl-librarian
-  at: "2026-10-22T12:03:24Z"
+  at: "2026-12-29T23:38:15Z"
+  revision: "5870c8b632f34b38c874468d27cd2cd0261cb905"
 status: draft
 verified:
   - by: process:ktl-librarian
@@ -32,11 +38,20 @@ verified:
 ## What it says
 
 - LinkML leaves distribution open. Its documentation says a release that keeps relative imports must keep every module at the same relative path, and that `--mergeimports` folds the closure into one file before distribution. A schema reaches an importer as a copy in the importer's repository, as the data files of a Python package, or through a persistent identifier that serves the file.
-- Serve two addresses under the schema's `id`: every source file at `schema/<module>.yaml`, at the same relative paths as in the repository, and one merged file with no imports, which `gen-linkml --mergeimports` writes and `gen-project` does not.
+- Serve two addresses under the schema's `id`. The first is every source file at `schema/<module>.yaml`, at the same relative paths as in the repository. The second is one merged file with no imports. `gen-linkml --mergeimports` writes that file and `gen-project` does not. In a project linkml-sidecar made, `just merged` writes it as `project/linkml/<name>.yaml`.
 - On LinkML 1.12.1 a module imported by URL or CURIE resolves its own relative imports from its own address, so a modular root imports over HTTP when every module is served at the same relative path. The merged file serves an offline build, a checksum pin and a direct load, because `SchemaView(url)` appends nothing. A tag in the path pins a release.
-- A tagged release attaches the schema with its checksum; KTL's knowledge-release workflow and gist do this. The sidecar's own workflow does not yet.
+- A tagged release attaches the schema, as gist's workflow does. The sidecar's own workflow attaches nothing yet, so attach the file `just merged` writes.
 - An importer vendors a copy pinned to a tag and upgrades on purpose, or imports by the persistent identifier; never by a raw code-host URL.
-- An importmap bridges import strings and file locations. An import resolves through the importmap first, then as a URL, then as a CURIE, else relative to the importing file, with `.yaml` appended in every case. A key is a CURIE, an IRI or a namespace; a value omits `.yaml` and resolves against the directory of the schema the tool was given, nested imports included. Each generator takes `--importmap`; `gen-project` takes it as `importmap` in a generator's `generator_args` in `generators.yaml`; `linkml-validate` takes none yet.
-- lokf's `adapt`, experimental and unreleased, makes a copy of a vocabulary that can sit beside `lokf.yaml`: it folds the imports, drops the identifier and type designator, renames every other shared name with the IRI pinned, and re-roots the top classes. Its `--check` says in CI when the published vocabulary has moved.
+- An importmap bridges import strings and file locations. An import resolves through the importmap first, then as a URL, then as a CURIE, else relative to the importing file, with `.yaml` appended in every case. A key is a CURIE, an IRI or a namespace; a value omits `.yaml` and resolves against the directory of the schema the tool was given, nested imports included.
+- Each generator takes `--importmap`; `gen-project` takes it as `importmap` in a generator's `generator_args` in `generators.yaml`. `linkml-validate` takes none yet, and `linkml-lint` does not take one either.[^publishing-lint-importmap] Keep a vendored schema outside the schema's own folder, because the template's `just lint` reads every YAML file below that folder.
+- lokf's `adapt` makes a copy of a vocabulary that can sit beside `lokf.yaml`.[^publishing-adapt] It folds the imports, drops the identifier and type designator, renames every other shared name with the IRI pinned, and re-roots the top classes. Its `--check` says in CI when the published vocabulary has moved. ktl-librarian adapts a published release into a KTL bundle the same way.
+
+## Before a release
+
+The page ends with a checklist. The `id` is a persistent-identifier namespace the project controls, and every module and the merged file have an address under it. The release is tagged, with the schema attached and a checksum. The README says which address and tag an importer uses, and CI checks the closure for duplicate names and a vendored copy for staleness.
 
 The page cites the lmodel redirect table as a worked example and says that lmodel is an experiment area, not a standard.
+
+[^publishing-lint-importmap]: skills/linkml-author/references/publishing.md, importmap
+
+[^publishing-adapt]: skills/linkml-author/references/publishing.md, Bringing in a vocabulary that was not designed to sit beside yours

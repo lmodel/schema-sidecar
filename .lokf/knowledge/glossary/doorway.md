@@ -10,13 +10,19 @@ tags:
   - symlink
 sources:
   - resource: skills/linkml-sidecar/SKILL.md
+  - resource: skills/linkml-sidecar/references/layouts.md
 generated:
   by: process:ktl-librarian
-  at: "2026-10-22T01:26:03Z"
+  at: "2026-12-29T23:38:15Z"
+  revision: "5870c8b632f34b38c874468d27cd2cd0261cb905"
 status: draft
 verified:
   - by: process:ktl-librarian
     at: "2026-10-22T18:19:05Z"
+isPartOf:
+  - https://w3id.org/lmodel/schema-sidecar/knowledge/glossary/sidecar
+references:
+  - https://w3id.org/lmodel/schema-sidecar/knowledge/services/linkml-scaffold
 ---
 
 # Overview
@@ -25,4 +31,4 @@ The **doorway** is `linkml_schema`, made with `ln -s .linkml/src/<slug>/schema l
 
 The target is relative, which keeps the link valid after a clone or a move. `just --justfile .linkml/justfile linkml-link` recreates it where a sync service dropped it. On Windows a junction (`mklink /J`) takes its place; on a filesystem without links, it is skipped. It is committed beside a tracked `.linkml/`, or added to the root `.gitignore` with `--gitignored`.
 
-An adopted schema gets no doorway, because it is already visible where it lies.
+An adopted schema gets no doorway, because it is already visible where it lies. A project at the root of a repository gets none either, because the project is the repository.
