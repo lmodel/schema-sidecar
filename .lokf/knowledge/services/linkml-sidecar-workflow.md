@@ -19,11 +19,15 @@ sources:
   - resource: skills/linkml-sidecar/templates/github/linkml-sidecar.yaml
   - resource: skills/linkml-sidecar/templates/forgejo/linkml-sidecar.yaml
   - resource: skills/linkml-sidecar/references/automation.md
+    id: automation-lint-and-test
+    excerpt: "`uv sync --locked --group dev`, `just lint` and `just test`, on Python 3.12"
   - resource: skills/linkml-sidecar/SKILL.md
   - resource: CONTRIBUTING.md
+  - resource: scripts/copy-template-pins.py
 generated:
   by: process:ktl-librarian
-  at: "2026-10-22T18:19:05Z"
+  at: "2026-12-29T23:38:15Z"
+  revision: "a3c54382abe912890ef30b38cc43f774e16283fb"
 status: draft
 verified:
   - by: process:ktl-librarian
@@ -32,21 +36,21 @@ verified:
 
 # Overview
 
-On GitHub, `templates/github/linkml-sidecar.yaml` is installed in Step 5 at `.github/workflows/linkml-sidecar.yaml`. On Forgejo and Codeberg, `templates/forgejo/linkml-sidecar.yaml` takes its place. Neither template has placeholders, so every host carries the same bytes. The template's own workflows under `.linkml/.github/` stay as inert copies, because GitHub reads `.github/workflows/` at the root only.
+On GitHub, `templates/github/linkml-sidecar.yaml` is installed in Step 5 at `.github/workflows/linkml-sidecar.yaml`. On Forgejo and Codeberg, `templates/forgejo/linkml-sidecar.yaml` takes its place. Neither template has placeholders, so every host carries the same bytes. Step 5 is optional. It is skipped where `.linkml/` is gitignored, and at the root of a repository, where the template's own workflows run. The template's own workflows under `.linkml/.github/` stay as inert copies, because GitHub reads `.github/workflows/` at the root only.
 
 ## Jobs
 
-- `lint-and-test` runs on a pull request or a push to any branch that touches `.linkml/**`, `.lokf/schema/**` or the workflow, and on dispatch. In `.linkml/` it runs `uv sync --locked --group dev`, `just lint` and `just test` on Python 3.12, then `just lokf-adapt-check` when the project has that recipe, so a stale copy in `.lokf/schema/` fails the gate.
+- `lint-and-test` runs on a pull request or a push to any branch that touches `.linkml/**` or the workflow, and on dispatch. In `.linkml/` it runs `uv sync --locked --group dev`, `just lint` and `just test`, on Python 3.12.[^automation-lint-and-test]
 - `docs` runs on the same events, on the default branch only, after the gate. It runs `just gen-doc` and `mkdocs build`, and keeps the site as the `linkml-docs` artifact.
 - `publish-docs` runs after `docs`, only while the repository variable `LINKML_DOCS_ENABLED` is `true`. It publishes the artifact under the `linkml/` subpath of the host's `gh-pages` branch and replaces that subpath and nothing else.
 
 `--locked` means the lock the host committed is what runs, so a sidecar whose `uv.lock` is not in git fails at the install step.
 
-With `--adopt`, the schema sits outside `.linkml/`, so Step 5 adds its folder (`"<dir>/**"`) to both `paths:` lists, and an edit to the schema runs the gate too.
+With `--adopt`, the schema sits outside `.linkml/`, so Step 5 adds its folder (`"<dir>/**"`) to both `paths:` lists, and an edit to the schema runs the gate too. For a schema at the host's root, it adds the file and each module it imports instead.
 
 ## Pins
 
-Every `uses:` names a commit, with the version in a trailing comment. Dependabot reaches this repository's own workflows only, so the contract fails until a bump is copied into both templates too.
+Every `uses:` names a commit, with the version in a trailing comment. Dependabot reaches this repository's own workflows only, so the contract fails until a bump is copied into both templates too, which `scripts/copy-template-pins.py` does.
 
 ## Forgejo and Codeberg
 
@@ -65,3 +69,5 @@ On Codeberg, Actions are off by default. They are turned on in the repository's 
 ## Other forges
 
 On GitLab, Gitea or a forge with no CI of its own, the install, lint, test and `mkdocs build` steps are plain shell in `.linkml/` and port unchanged. They run as a job of the host's existing CI, with `.linkml` as its working directory. GitLab Pages serves a `public/` folder from the pipeline, so the host's own Pages job copies `.linkml/site` to `public/linkml/`. Gitea runs the GitHub Actions syntax, so the Forgejo template is the nearer start there, but it has not been run on Gitea.
+
+[^automation-lint-and-test]: skills/linkml-sidecar/references/automation.md, Jobs

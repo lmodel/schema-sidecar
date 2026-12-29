@@ -1,5 +1,35 @@
 # Change Log
 
+## 2026-12-29
+
+* **Changed**: Who owns which file gives the skill the doorway and `merged` recipes in place of `.linkmllint.yaml`, names the lint line as the one exception, and adds `--check` and `--update`.
+* **Changed**: Four cases, one skill (was Three cases) adds the project at the root of an empty repository, and how the scaffold chooses.
+* **Changed**: Domain schema names the one exception to writing in `.lokf/`, a file a person names, as linkml-author states.
+* **Changed**: Domain vocabulary says when linkml-author may edit a file there, and which files the lokf toolkit and ktl-librarian write.
+* **Changed**: Doorway says a project at the root gets none, and is now joined to the sidecar it belongs to and the scaffold that makes it.
+* **Changed**: Dummy schema drops KTL mode, which the skill no longer has, covers the root layout, and is joined to the skill, script and catalogue that describe it.
+* **Changed**: Sidecar says what the scaffold refuses in an existing `.linkml/`, and that an empty repository gets the project at its root.
+* **Changed**: Template pin says that copier is given the commit and not the tag, how each source of the template is checked, and what `--update` checks that `just update` does not.
+* **Changed**: The gate drops the `lokf-adapt` step, which linkml-author no longer runs, and adds the example-data rule and the cookiecutter folder.
+* **Changed**: Contributing adds the package build, `KNOWN_TAGS`, `EARLIER_PREFLIGHTS`, the template tag that `pypi.yml` fetches, and `copy-template-pins.py`.
+* **Changed**: Installing the skills names the repository and plugin `schema-sidecar`, adds the PyPI route, and asks for Python 3.11.
+* **Changed**: Knowledge sources maps the PyPI package, the release tools and `SECURITY.md`, drops the rows for removed files, and lists what is left out as `exclusions`.
+* **Changed**: Knowledge website says the build needs npm for the libraries the pages run, as `website/scripts/build.sh` and `vendor.sh` do.
+* **Changed**: linkml-author skill drops the `lokf-adapt` step and the KTL page, which are gone, and says where generator settings go and that its part ends at a published release.
+* **Changed**: linkml-sidecar skill adds the project at the root, `--check` and `--update`, and asks for Python 3.11.
+* **Changed**: Releasing adds the PyPI upload, the bundle zip that `publish.yml` dispatches, and what each workflow refuses.
+* **Added**: Security policy, from `SECURITY.md`, which no concept covered.
+* **Changed**: linkml-project-copier says that copier is given the commit, that the PyPI package carries the template, and that a project at the root is what the template was built for.
+* **Changed**: Portability asks for Python 3.11 on RHEL, adds the template the PyPI package carries, and says CI runs the preflight under bash 3.2.
+* **Changed**: Publishing a schema others can import says `lokf adapt` is released, names `just merged`, and says that `linkml-lint` takes no importmap.
+* **Changed**: Where a LinkML schema lives adds the root layout, `--check`, `--update` and the adopted schema's lint line, and drops the KTL copy.
+* **Changed**: Template assumptions catalogue adds the lint line for an adopted schema, the unchecked `just update` beside `--update`, and which rows hold at the root.
+* **Changed**: linkml-preflight.sh adds `--json`, the `layout`, `preflight` and `doorway` lines and quoted repository text, asks for Python 3.11, and drops KTL mode.
+* **Changed**: linkml-scaffold.sh adds the root layout, `--check` and `--update`, asks for Python 3.11, and drops `--mode` and the steps that wrote in `.lokf/`.
+* **Changed**: linkml-sidecar workflow drops the `.lokf/schema/` trigger and copy check, which are gone, and says where Step 5 is skipped.
+* **Changed**: Repository contract drops check 13, whose KTL fixture is gone, and adds the keyword and own-link checks, `copy-template-pins.py`, the bash 3.2 test and the second link pass.
+* **Added**: schema-sidecar package, from `pyproject.toml`, `src/schema_sidecar/`, `scripts/carry-template.py` and `pypi.yml`, which no concept covered.
+
 ## 2026-11-15
 
 * **Changed**: Knowledge website describes the Hugo site that replaced the Astro one, and two playbooks no longer name the Astro site's files.
