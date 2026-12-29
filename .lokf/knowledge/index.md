@@ -3,8 +3,8 @@ lokf_version: "0.2"
 okf_version: "0.2"
 base_iri: https://w3id.org/lmodel/schema-sidecar/knowledge/
 context: https://w3id.org/lokf/context.jsonld
-title: linkml-sidecar Knowledge Bundle
-description: "Two Agent Skills that give a code repository a LinkML data model as a sidecar: linkml-sidecar installs a hidden .linkml/ project from linkml-project-copier without touching the host's build, and linkml-author turns its dummy schema into the real model and keeps it generated, documented and tested."
+title: schema-sidecar Knowledge Bundle
+description: "Two Agent Skills that give a repository a LinkML data model: linkml-sidecar installs a linkml-project-copier project, at the root of an empty repository or as a hidden .linkml/ sidecar beside the code of any other, and linkml-author turns its dummy schema into the real model and keeps it generated, documented and tested."
 license: https://creativecommons.org/licenses/by/4.0/
 publisher:
   type: Person
@@ -12,9 +12,9 @@ publisher:
   name: Noel McLoughlin
 ---
 
-# linkml-sidecar Knowledge Bundle
+# schema-sidecar Knowledge Bundle
 
-A [LOKF](https://lokf.nolan-nichols.com) knowledge base for linkml-sidecar. Every Markdown file under `knowledge/` is one concept; together they form a queryable knowledge graph, derived from this repository's code and docs.
+A [LOKF](https://lokf.nolan-nichols.com) knowledge base for schema-sidecar. Every Markdown file under `knowledge/` is one concept; together they form a queryable knowledge graph, derived from this repository's code and docs.
 
 # Services
 
