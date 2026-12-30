@@ -19,3 +19,7 @@ dependencies = [
 
 [tool.uv]
 package = false
+# Sphinx, which linkml installs and nothing here runs, asks for docutils below
+# 0.23 on Python 3.11 and 3.12. Those releases have two security faults that
+# 0.23.1 fixes. Drop this line when Sphinx accepts 0.23 on those Pythons.
+override-dependencies = ["docutils>=0.23.1"]
