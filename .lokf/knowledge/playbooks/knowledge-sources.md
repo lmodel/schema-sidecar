@@ -31,7 +31,7 @@ generated:
 status: draft
 verified:
   - by: process:ktl-librarian
-    at: "2026-12-30T00:07:20Z"
+    at: "2026-12-30T00:26:12Z"
 exclusions:
   - resource: LICENSE
     reason: It is the Apache-2.0 text, which the License section of docs/architecture.md names.

@@ -106,9 +106,9 @@ jobs:
       # The same skills go to PyPI as the schema-sidecar package, with the
       # template linkml-sidecar lays down, for a machine that reaches a
       # package index and no git host. pypi.yml builds from the tag and
-      # uploads where PYPI_RELEASE_ENABLED says; unset, it builds and checks
-      # the package and uploads nothing. It runs whether or not the bundle
-      # zip was requested.
+      # uploads to PyPI when PYPI_RELEASE_ENABLED is "true"; otherwise it
+      # builds and checks the package and uploads nothing. It runs whether
+      # or not the bundle zip was requested.
       - name: Publish the schema-sidecar package
         if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
         env:
