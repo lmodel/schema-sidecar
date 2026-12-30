@@ -1,5 +1,9 @@
 # Change Log
 
+## 2026-12-30
+
+* **Prose**: reworded 2 concept bodies in plain English. No link, number or frontmatter changed.
+
 ## 2026-12-29
 
 * **Changed**: Knowledge website says that databases in `data/` are published with no setting, that LOKF core has a *Bundle schema* line and not a Schema part, and how to build behind a mirror.

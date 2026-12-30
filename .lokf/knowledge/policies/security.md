@@ -46,7 +46,7 @@ Only the latest release receives fixes.[^security-supported-versions] A security
 - `semantic-release.yml` runs semantic-release with `--dry-run` only, and commits the promoted changelog section itself.
 - `knowledge-website.yaml` builds under a read-only token, and only its deploy job can write to Pages.
 - `scorecard.yml` and `codeql.yml` publish the OpenSSF Scorecard and scan the code from a read-only checkout.
-- The knowledge librarian's agent job holds no write token, the knowledge sync runs no agent, and a person merges each pull request.
+- The knowledge librarian's agent job does not hold a write token, the knowledge sync does not run an agent, and a person merges each pull request.
 - The scaffold, which an agent runs in another repository, checks the carried template against its record and the pin before it uses the copy.
 
 Every workflow declares `permissions: {}` at the top, pins its actions to commit hashes, and runs harden-runner in audit mode.[^security-workflow-permissions] The repository's settings require that pinning, block deletion of and force-pushes to `main`, block moving or deleting a `v*` tag, and turn on secret scanning with push protection.
