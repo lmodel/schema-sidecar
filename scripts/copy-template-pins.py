@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy this repository's action pins into the two workflow templates.
+"""Copy this repository's action pins into the workflow templates.
 
 Dependabot bumps .github/workflows/ and never reaches the templates under
 skills/linkml-sidecar/templates/, so after its pull request the contract's
@@ -23,8 +23,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES = [
-    ROOT / "skills/linkml-sidecar/templates/github/linkml-sidecar.yaml",
-    ROOT / "skills/linkml-sidecar/templates/forgejo/linkml-sidecar.yaml",
+    template
+    for forge in ("github", "forgejo")
+    for template in sorted((ROOT / "skills/linkml-sidecar/templates" / forge).glob("*.yaml"))
 ]
 # uses: [https://host/]owner/name[/path]@<sha> [# version]
 USES = re.compile(

@@ -236,6 +236,29 @@ EARLIER_PREFLIGHTS = frozenset(
         "66f45700ca24de6b8682e6ec94626a72609daa757d879ac77a1268fd760e6a53",
     )
 )
+# The file copier merges, where the doorway and merged recipes are added.
+RECIPES = "project.justfile"
+MERGED_RECIPE = "project.justfile.merged"
+# Every merged recipe this skill wrote before the current one, as its template
+# stood then. --repair project.justfile replaces one that still reads so, and
+# leaves an edited one alone. tests/test_history.py reads them from git
+# history too, and names a missing one.
+EARLIER_MERGED = (
+    """\
+# ---- linkml-sidecar: the merged schema (kept across `just update`) ----
+# One YAML file with every import folded in and the schema's own shape kept:
+# the file a release attaches and an importer vendors, a KTL bundle among
+# them (linkml-author's references/publishing.md). gen-linkml writes JSON
+# unless told otherwise, and copies each class's slots into it as attributes
+# unless --no-materialize-attributes is given.
+
+# Write project/linkml/<PROJ_SLUG>.yaml, the schema with its imports merged in
+[group('model development')]
+merged:
+    mkdir -p {{dest}}/linkml
+    uv run gen-linkml --mergeimports --no-materialize-attributes --format yaml -o {{dest}}/linkml/{{schema_name}}.yaml {{source_schema_path}}
+""",
+)
 # The template's released tags a project may record, and the commit each one
 # named when this list was written. --update has copier render the recorded
 # version once more, to tell the project's own changes from the template's,
@@ -1343,7 +1366,7 @@ def after_copy(host, stage, facts, ref, dry, adopt):
             raise Refused(5, f"{reason}; the template moved under the pin")
     else:
         append_doorway_recipe(stage, facts, dry)
-    append_merged_recipe(stage, facts, dry)
+    lay_merged_recipe(stage, dry)
     if (host / SIDECAR / GENERATORS).exists():
         say("handoff", f"{SIDECAR}/{GENERATORS} was already there and is the host's, so the generators' settings stay in {SIDECAR}/{TEMPLATE_GENERATORS}")
     else:
@@ -1521,23 +1544,66 @@ def say_inert_handoffs(sidecar):
     say("handoff", "CODE_OF_CONDUCT.md and CONTRIBUTING.md under .linkml/ are the template's copies; the host's own govern")
 
 
-def append_block(project, template, marker, what, facts, dry):
-    """A block of recipes at the end of project.justfile, the file copier merges, once."""
-    project_justfile = project / "project.justfile"
-    existing = read(project_justfile) if project_justfile.is_file() else ""
-    if marker in existing:
-        say("scaffold", f"project.justfile already carries the {what}")
-        return
-    write(project_justfile, existing.rstrip("\n") + "\n\n" + render(read(TEMPLATES / template), facts), dry)
+def recipes(project):
+    """The text of project.justfile, or nothing when the project has none."""
+    path = project / RECIPES
+    return read(path) if path.is_file() else ""
+
+
+def append_block(project, block, dry):
+    """A block of recipes at the end of project.justfile."""
+    write(project / RECIPES, recipes(project).rstrip("\n") + "\n\n" + block, dry)
 
 
 def append_doorway_recipe(sidecar, facts, dry):
-    append_block(sidecar, "project.justfile.append", MARKER, "doorway recipe", facts, dry)
+    if MARKER in recipes(sidecar):
+        say("scaffold", f"{RECIPES} already carries the doorway recipe")
+        return
+    append_block(sidecar, render(read(TEMPLATES / "project.justfile.append"), facts), dry)
 
 
-def append_merged_recipe(project, facts, dry):
-    """The merged recipe, which writes the import-free file a release attaches."""
-    append_block(project, "project.justfile.merged", MERGED_MARKER, "merged recipe", facts, dry)
+def earlier_merged(text):
+    """Where the text holds a merged recipe an earlier release wrote, whatever slug it was written with."""
+    for block in EARLIER_MERGED:
+        found = re.search(re.escape(block.rstrip("\n")).replace("<PROJ_SLUG>", "[a-z0-9_-]+") + "$", text, re.M)
+        if found:
+            return found
+    return None
+
+
+def merged_state(project):
+    """The project's merged recipe against this skill's: missing, current, earlier (one an earlier release wrote) or other."""
+    text = recipes(project)
+    if read(TEMPLATES / MERGED_RECIPE) in text.rstrip("\n") + "\n":
+        return "current"
+    if earlier_merged(text):
+        return "earlier"
+    justfile = read(project / "justfile") if (project / "justfile").is_file() else ""
+    own = re.search(r"^@?merged(?![\w-])(?!\s*:=)[^\n]*:", text + "\n" + justfile, re.M)
+    return "other" if own or MERGED_MARKER in text else "missing"
+
+
+def takes_merged_recipe(project):
+    """Whether the project's justfile imports project.justfile and sets each name the merged recipe reads. Without the import the recipe never runs; without a name it reads, just stops at every recipe."""
+    justfile = read(project / "justfile") if (project / "justfile").is_file() else ""
+    return RECIPES in justfile and all(re.search(rf"^{name}\s*:=", justfile, re.M) for name in ("dest", "schema_name", "source_schema_path"))
+
+
+def lay_merged_recipe(project, dry):
+    """The merged recipe, which writes the import-free file a release attaches: added where there is none, and put in the place of one an earlier release wrote."""
+    state = merged_state(project)
+    block = read(TEMPLATES / MERGED_RECIPE)
+    if state == "current":
+        say("scaffold", f"{RECIPES} already carries the merged recipe")
+    elif state == "missing":
+        append_block(project, block, dry)
+    elif state == "earlier":
+        text = recipes(project)
+        found = earlier_merged(text)
+        say("scaffold", f"the merged recipe of {RECIPES} is one an earlier release of this skill wrote; this skill's replaces it")
+        write(project / RECIPES, text[: found.start()] + block.rstrip("\n") + text[found.end() :], dry)
+    else:
+        say("scaffold", "the merged recipe is neither this skill's nor one an earlier release wrote (an edit, the project's own, or a later release's), so it is left alone; take it out first to have this skill's")
 
 
 # ---- the root layout -------------------------------------------------------
@@ -1579,7 +1645,7 @@ def after_copy_root(host, stage, facts, ref, dry):
         return
     check_copied(stage, ref)
     patch_mkdocs(stage, facts, dry)
-    append_merged_recipe(stage, facts, dry)
+    lay_merged_recipe(stage, dry)
     if (host / SIDECAR / GENERATORS).exists():
         say("handoff", f"{SIDECAR}/{GENERATORS} was already there and is the host's, so the generators' settings stay in {TEMPLATE_GENERATORS}")
         return
@@ -1872,10 +1938,10 @@ def repair(host, facts, target, dry):
     rel = owned_path(host, target)
     slug = facts["PROJ_SLUG"]
     adopted = is_adopted(facts)
-    if rel == "project.justfile":
+    if rel == RECIPES:
         if not adopted:
             append_doorway_recipe(host / SIDECAR, facts, dry)
-        append_merged_recipe(host / SIDECAR, facts, dry)
+        lay_merged_recipe(host / SIDECAR, dry)
         return
     if rel == "justfile" and adopted:
         # The one line of the template's justfile this skill changes, for a sidecar an earlier release laid, or after an update brought the template's line back.
@@ -2011,8 +2077,21 @@ def check(host, ref):
         say("handoff", f"generators: the settings are still in {TEMPLATE_GENERATORS}; --repair {GENERATORS} moves them to {SIDECAR}/{GENERATORS}, once a person agrees")
     elif (project / TEMPLATE_GENERATORS).is_file():
         say("handoff", f"generators: a {TEMPLATE_GENERATORS} sits beside the {GENERATORS} the recipes read; compare the two, then delete it")
+    lacking = []
     if kind == "sidecar":
-        todo += check_sidecar(host, project, facts)
+        lacking, more = check_sidecar(host, project, facts)
+        todo += more
+    merged = merged_state(project)
+    if merged == "missing" and takes_merged_recipe(project):
+        lacking.append("merged")
+    if lacking:
+        say("handoff", f"recipes: {RECIPES} lacks the {' and the '.join(lacking)} recipe")
+    if merged == "earlier":
+        say("handoff", f"recipes: the merged recipe of {RECIPES} is one an earlier release of this skill wrote")
+    elif merged == "other":
+        say("handoff", "recipes: the merged recipe is neither this skill's nor one an earlier release wrote (an edit, the project's own, or a later release's); --repair leaves it alone")
+    if lacking or merged == "earlier":
+        todo.append(f"--repair {RECIPES}")
     for option in todo:
         say("next", f"linkml-scaffold.sh {option}")
     if not todo:
@@ -2020,7 +2099,7 @@ def check(host, ref):
 
 
 def check_sidecar(host, project, facts):
-    """The part of --check only a sidecar has: the files this skill lays down there. Returns the options that put right what it found."""
+    """The part of --check only a sidecar has: the files this skill lays down there. Returns the recipe project.justfile lacks, and the options that put the rest right."""
     slug = facts["PROJ_SLUG"]
     adopted = is_adopted(facts)
     todo = []
@@ -2034,16 +2113,11 @@ def check_sidecar(host, project, facts):
     ours = project / "LICENSE"
     if source and ours.is_file() and ours.read_bytes().replace(b"\r\n", b"\n") != source.read_bytes().replace(b"\r\n", b"\n"):
         say("handoff", f"license: {SIDECAR}/LICENSE differs from the host's {source.name}; delete it and --repair LICENSE copies the host's again")
-    recipes = read(project / "project.justfile") if (project / "project.justfile").is_file() else ""
-    lacking = [name for marker, name in ((MARKER, "doorway"), (MERGED_MARKER, "merged")) if marker not in recipes and not (adopted and name == "doorway")]
-    if lacking:
-        say("handoff", f"recipes: project.justfile lacks the {' and the '.join(lacking)} recipe")
-        todo.append("--repair project.justfile")
     justfile = read(project / "justfile") if (project / "justfile").is_file() else ""
     if adopted and LINT_FOLDER in justfile:
         say("handoff", f"lint: the lint line of {SIDECAR}/justfile names the schema's folder, so just lint reads every YAML file below {facts['SCHEMA_FOLDER']}/")
         todo.append("--repair justfile")
-    return todo
+    return ["doorway"] if not adopted and MARKER not in recipes(project) else [], todo
 
 
 def changed_paths(host, rel):
@@ -2170,6 +2244,8 @@ def after_update(host, project, kind, facts, recorded, ref, src):
                 say("handoff", f"the lint recipe reads the schema's folder again: {reason}")
     if preflight_state(host) in ("missing", "earlier"):
         repair_preflight(host, False)
+    if merged_state(project) in ("missing", "earlier"):
+        lay_merged_recipe(project, False)
     if (project / TEMPLATE_GENERATORS).is_file() and (host / SIDECAR / GENERATORS).is_file():
         say("handoff", f"copier brought {TEMPLATE_GENERATORS} back beside the {GENERATORS} the recipes read: carry over what the template changed, then delete it")
     changed = changed_paths(host, rel)
@@ -2187,8 +2263,8 @@ def after_update(host, project, kind, facts, recorded, ref, src):
         more = ", ..." if len(unresolved) > 8 else ""
         say("handoff", f"{len(unresolved)} path(s) hold a conflict between the project's change and the template's ({', '.join(unresolved[:8])}{more}); resolve each before the gate")
     say("handoff", "--update moves the template only; uv lock --upgrade-package linkml-runtime --upgrade-package linkml, run in the project, moves linkml itself, as the template's own update recipe does")
-    recipes = f"just --justfile {SIDECAR}/justfile" if kind == "sidecar" else "just"
-    say("next", f"{recipes} install && {recipes} lint && {recipes} test")
+    just = f"just --justfile {SIDECAR}/justfile" if kind == "sidecar" else "just"
+    say("next", f"{just} install && {just} lint && {just} test")
     say("next", f"git diff -- {rel}   # read it, then commit it with uv.lock and .copier-answers.yml")
 
 
@@ -2208,7 +2284,7 @@ def main(argv=None):
     parser.add_argument("--dry-run", action="store_true", help="print every action; write nothing")
     parser.add_argument("--gitignored", action="store_true", help="the host keeps .linkml/ out of git: add it and the doorway to .gitignore")
     parser.add_argument("--pointers-only", action="store_true", help="re-add the root pointers to a finished sidecar")
-    parser.add_argument("--repair", metavar="PATH", help="restore one missing skill-owned file of a finished sidecar; scripts/linkml-preflight.sh also replaces a copy an earlier release wrote, and generators.yaml moves a finished project's config.yaml there")
+    parser.add_argument("--repair", metavar="PATH", help="restore one missing skill-owned file of a finished sidecar; scripts/linkml-preflight.sh and project.justfile also replace what an earlier release wrote, and generators.yaml moves a finished project's config.yaml there")
     parser.add_argument("--check", action="store_true", help="say how a finished project differs from what this skill lays down now; write nothing")
     parser.add_argument("--update", action="store_true", help="move a finished project's template to this skill's pin with copier update, on a committed, unchanged tree")
     schema = parser.add_mutually_exclusive_group()
@@ -2257,8 +2333,13 @@ def main(argv=None):
             return 0
         if args.pointers_only or args.repair:
             if not (host / SIDECAR / ".copier-answers.yml").is_file():
+                if args.repair and owned_path(host, args.repair) == RECIPES and linkml_project(host):
+                    if not takes_merged_recipe(host):
+                        raise Refused(3, f"the justfile of {host} is not the template's: it does not import {RECIPES}, or does not set dest, schema_name and source_schema_path, which the merged recipe reads")
+                    lay_merged_recipe(host, dry)
+                    return 0
                 if linkml_project(host):
-                    raise Refused(3, f"{host} is a schema project at its root, not a sidecar; its files come back from its history, but for {PREFLIGHT} and {GENERATORS}, which --repair handles there too")
+                    raise Refused(3, f"{host} is a schema project at its root, not a sidecar; its files come back from its history, but for {PREFLIGHT}, {GENERATORS} and the merged recipe of {RECIPES}, which --repair handles there too")
                 raise Refused(3, f"no finished sidecar under {host} to work on")
             facts = sidecar_facts(host, ref)
             refuse_secrets(facts)

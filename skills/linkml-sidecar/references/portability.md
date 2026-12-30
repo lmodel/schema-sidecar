@@ -11,9 +11,9 @@ The scaffold writes files, so any directory tree works. What varies is the shell
 | Windows, Git for Windows | everything from its bash; the template's justfile already names that shell | the `ln -s` doorway | a junction (below) |
 | Windows, PowerShell | uv, copier, just, the generators | the two scripts, which are bash | run them through Git for Windows' bash (below) |
 | Behind a company proxy or package mirror | everything | github.com and PyPI | a company copy of the template, the mirror, and uv told to trust the company's certificates (below) |
-| Codeberg, Forgejo | everything; the site is published on Codeberg only | the GitHub Actions workflow | the Forgejo workflow ([automation.md](automation.md#forgejo-and-codeberg)) |
-| GitLab, Gitea | the sidecar, the gate, the docs build | the GitHub Actions workflow | the gate as a job of the host's CI ([automation.md](automation.md#other-forges)) |
-| No forge, git only | everything local; `just update` | the workflow, pull requests | the host's own review |
+| Codeberg, Forgejo | everything; the site is published on Codeberg only | the GitHub Actions workflows | the Forgejo workflows ([automation.md](automation.md#forgejo-and-codeberg)) |
+| GitLab, Gitea | the sidecar, the gate, the docs build | the GitHub Actions workflows | the gate as a job of the host's CI ([automation.md](automation.md#other-forges)) |
+| No forge, git only | everything local; `just update` | the workflows, pull requests | the host's own review |
 | git installed, the folder not a repository | the sidecar, the gate, the docs | `copier update`, which needs the destination under git; the package version (`0.0.0`) | re-run the scaffold into a scratch clone to see what a new template version changes, and copy by hand |
 | git not installed | nothing: copier fetches the template with git, and the scaffold checks the tag with it | the sidecar | install git; the preflight reports it as `missing` |
 | A uv workspace at the root | untested | - | the preflight warns; try `just install` and report |
@@ -74,8 +74,8 @@ OneDrive, Dropbox, Drive and iCloud carry `.linkml/` but drop the `linkml_schema
 
 ## Another forge
 
-Step 5 has a workflow for GitHub and one for Forgejo, which Codeberg runs. [automation.md](automation.md) says how to set up the Forgejo one, which steps port unchanged to any other CI (all the shell), and what GitLab's Pages needs instead of the publish job.
+Each Step 5 workflow has a version for GitHub and one for Forgejo, which Codeberg runs. [automation.md](automation.md) says how to set up the Forgejo ones, which steps port unchanged to any other CI (all the shell), and what GitLab's Pages needs instead of the publish job.
 
 ## What is tested
 
-CI runs the tests on Ubuntu, and runs the preflight once more under bash 3.2 with BusyBox tools, in a container, on a sidecar and on a schema file alone. The scripts are written for bash 3.2 and POSIX tools, so macOS, RHEL and Git for Windows are covered by that run and by design, not by a run there. Run the preflight once on such a host, and report a difference as an issue. CI checks the Forgejo workflow's shape, not a run of it; [CONTRIBUTING.md](https://github.com/lmodel/schema-sidecar/blob/main/CONTRIBUTING.md) says how a change to it is run with Forgejo's own runner.
+CI runs the tests on Ubuntu, and runs the preflight once more under bash 3.2 with BusyBox tools, in a container, on a sidecar and on a schema file alone. The scripts are written for bash 3.2 and POSIX tools, so macOS, RHEL and Git for Windows are covered by that run and by design, not by a run there. Run the preflight once on such a host, and report a difference as an issue. CI checks the shape of the Forgejo workflows, not a run of them; [CONTRIBUTING.md](https://github.com/lmodel/schema-sidecar/blob/main/CONTRIBUTING.md) says how a change to one is run with Forgejo's own runner.

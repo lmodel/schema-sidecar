@@ -9,7 +9,7 @@ updates:
   # only scans .github/workflows/ (or a root action.yml), a known limitation
   # (dependabot/dependabot-core#5970). So the contract's check 9 fails a
   # Dependabot pull request until scripts/copy-template-pins.py has copied
-  # the new commits into both templates on its branch.
+  # the new commits into the templates on its branch.
   #
   # One group, so one weekly pull request carries every bump: the CodeQL
   # actions (init, analyze, upload-sarif) must move together, and the pins

@@ -38,7 +38,7 @@ With no project or schema yet, the scaffold picks the layout by what the folder 
 | The folder | Layout | The schema |
 | --- | --- | --- |
 | nothing but git's files, a README, a license, and an agent's folders (`.claude/`, `.agents/`, `.github/` without workflows) | `root`: the copier project is the repository, with the template's own README, docs, license and workflows | `src/<slug>/schema/<slug>.yaml` |
-| anything else | `sidecar`: the project in `.linkml/`, a `linkml_schema` doorway, the hoisted workflow | `.linkml/src/<slug>/schema/<slug>.yaml` |
+| anything else | `sidecar`: the project in `.linkml/`, a `linkml_schema` doorway, the hoisted workflows | `.linkml/src/<slug>/schema/<slug>.yaml` |
 | a schema outside any project | `sidecar` with `--adopt` | where it is |
 
 `--layout` overrides the choice. A folder with no git yet counts as empty, and the root project's `just setup` makes the repository. An empty folder below a repository's root is refused until `--layout` says which, since `just setup` there would nest a repository. Both layouts keep the generators' settings in `.linkml/generators.yaml`, so at the root `.linkml/` holds that file and the preflight's copy, `scripts/linkml-preflight.sh`.
@@ -75,6 +75,7 @@ The scaffold does the same work at the root, with these differences, by the item
 - **After copier (item 6)** the scaffold patches `mkdocs.yml`, appends the `merged` recipe and moves the generators' settings to `.linkml/generators.yaml`.
 - **The move (item 7)** keeps a README or license the folder holds, as copier keeps it, and a `.gitignore` gains the template's lines. Any other name both hold stops the run with exit 3 before anything moves.
 - **The pointers (item 8)** are not added: the project is the repository, so there is no doorway, README aside or `llms.txt` section.
+- **Of the Step 5 workflows**, only `linkml-release.yaml` applies: the template's own workflows run the gate and deploy the docs.
 
 ## How the tools run
 
@@ -98,7 +99,7 @@ The folder the template expects, `src/<slug>/schema/`, holds a README that says 
 | `preflight:` | whether `.linkml/scripts/linkml-preflight.sh` is this skill's copy, one an earlier release wrote, missing, or neither | `--repair scripts/linkml-preflight.sh`; a copy that is neither is an edit, or a later release's, and stays |
 | `missing:` | the files the skill lays in a sidecar that are gone | `--repair <file>` |
 | `license:` | `.linkml/LICENSE` differs from the host's license | delete it, then `--repair LICENSE` |
-| `recipes:` | `project.justfile` lacks the doorway or the `merged` recipe | `--repair project.justfile` |
+| `recipes:` | `project.justfile` lacks the doorway or the `merged` recipe, or its `merged` recipe is one an earlier release wrote, or neither that nor this skill's | `--repair project.justfile`; a `merged` recipe that is neither is an edit, the project's own or a later release's, and stays |
 | `generators:` | the settings are still in `config.yaml`, or a `config.yaml` sits beside the `generators.yaml` the recipes read | `--repair generators.yaml`, once a person agrees, for the first; for the second, compare the two and delete `config.yaml` |
 | `lint:` | an adopted schema's lint line names the folder | `--repair justfile` |
 
@@ -108,7 +109,7 @@ Copier renders two versions for an update: the one the answers record, to tell t
 
 The scaffold then fetches the template once from the recorded address, into a folder of its own, and checks both tags in that copy. The pinned tag must name the pinned commit, and the recorded tag the commit the scaffold lists for it (`KNOWN_TAGS` in `linkml-scaffold.py`). It refuses a version it does not list a commit for. Copier then reads that copy, with its git kept off the network, so a source that moves a tag after the check changes nothing. That takes git 2.31 or later.
 
-Afterwards it copies the host's license again when copier removed `.linkml/LICENSE`, keeps an adopted schema's lint line on the file, replaces a preflight an earlier release wrote, and names any file left with a conflict. Nothing is committed: read the diff, run the gate, and commit it with `uv.lock` and `.copier-answers.yml`. The update moves the template only; `uv lock --upgrade-package linkml-runtime --upgrade-package linkml` in the project moves LinkML itself. `just update` remains the template's own recipe: it moves to the template's newest tag, which nothing checks.
+Afterwards it copies the host's license again when copier removed `.linkml/LICENSE`, keeps an adopted schema's lint line on the file, replaces a preflight or a `merged` recipe an earlier release wrote, and names any file left with a conflict. Nothing is committed: read the diff, run the gate, and commit it with `uv.lock` and `.copier-answers.yml`. The update moves the template only; `uv lock --upgrade-package linkml-runtime --upgrade-package linkml` in the project moves LinkML itself. `just update` remains the template's own recipe: it moves to the template's newest tag, which nothing checks.
 
 ## An older sidecar beside a KTL bundle
 

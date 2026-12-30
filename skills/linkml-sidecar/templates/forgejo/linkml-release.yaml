@@ -1,0 +1,115 @@
+# Attaches the merged schema to a release on Forgejo Actions, as Codeberg runs
+# them: one YAML file with every import folded in, as <name>.linkml.yaml,
+# beside its checksum. It makes the file templates/github/linkml-release.yaml
+# makes, for a sidecar in .linkml/ and for a LinkML project at the root, and
+# starts the same two ways: by hand for the tag of a release that exists, and
+# on each published release while the repository variable
+# LINKML_RELEASE_ENABLED is `true`. It differs only where Forgejo does:
+#
+# - It is one job, because the stock upload-artifact and download-artifact
+#   actions fail on Forgejo. The step that attaches the file is the only one
+#   given the token.
+# - There is no signed provenance, which is GitHub's own service, and no
+#   harden-runner, permissions block or gh. Forgejo's API takes the files.
+# - It runs on Codeberg's codeberg-small runner. On a self-hosted Forgejo,
+#   name one of its runners' labels in the runs-on line; the host owns that
+#   copy from then on.
+#
+# Step 5 puts this file in the one workflow folder Forgejo reads, beside
+# linkml-sidecar.yaml.
+name: LinkML release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of the release to attach the merged schema to"
+        required: true
+        type: string
+
+jobs:
+  attach:
+    name: Test the schema, merge its imports and attach the file
+    if: github.event_name == 'workflow_dispatch' || vars.LINKML_RELEASE_ENABLED == 'true'
+    runs-on: codeberg-small
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      # The schema as it stood at the tag, not at the branch head.
+      - uses: https://data.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - name: Find the LinkML project
+        run: |
+          for folder in .linkml .; do
+            if [ -f "$folder/config.public.mk" ] && [ -f "$folder/justfile" ]; then
+              echo "PROJECT=$folder" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "::error::$TAG holds no LinkML project: neither .linkml/ nor the root has a justfile and a config.public.mk."
+          exit 1
+
+      - name: Set up uv and Python
+        uses: https://github.com/astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: false
+
+      - name: Install just
+        run: |
+          uv tool install rust-just==1.47.0
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install the project from its lock
+        run: uv sync --directory "$PROJECT" --locked --group dev
+
+      # The generators stop on what a merge would hide: one name with two
+      # meanings, or one prefix with two addresses.
+      - name: Generate, test and run the examples
+        run: just --justfile "$PROJECT/justfile" test
+
+      - name: Merge the schema's imports into one file
+        run: |
+          name="$(just --justfile "$PROJECT/justfile" --evaluate schema_name)"
+          file="$RUNNER_TEMP/release/$name.linkml.yaml"
+          if ! just --justfile "$PROJECT/justfile" merged "$file"; then
+            echo "::error::No merged schema was written; the lines above say why. If they say the justfile does not contain a recipe, $TAG has no merged recipe or an earlier one: linkml-scaffold.sh --repair project.justfile adds this one, for the next tag."
+            exit 1
+          fi
+          cd "$RUNNER_TEMP/release"
+          sha256sum "$name.linkml.yaml" > "$name.linkml.yaml.sha256"
+
+      - name: Attach it to the release
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          uv run --no-project python - <<'PY'
+          import json
+          import os
+          import pathlib
+          import urllib.parse
+          import urllib.request
+
+
+          def call(method, url, body=None):
+              headers = {"Authorization": f"token {os.environ['TOKEN']}", "Content-Type": "application/octet-stream"}
+              with urllib.request.urlopen(urllib.request.Request(url, body, headers, method=method)) as reply:
+                  return json.loads(reply.read() or "null")
+
+
+          tag = os.environ["TAG"]
+          releases = f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}/releases"
+          release = call("GET", f"{releases}/tags/{urllib.parse.quote(tag, safe='')}")
+          assets = f"{releases}/{release['id']}/assets"
+          for path in sorted(pathlib.Path(os.environ["RUNNER_TEMP"], "release").iterdir()):
+              call("POST", f"{assets}?name={urllib.parse.quote(path.name)}", path.read_bytes())
+              for earlier in release["assets"]:
+                  if earlier["name"] == path.name:
+                      call("DELETE", f"{assets}/{earlier['id']}")
+              print(f"attached {path.name} to {tag}")
+          PY

@@ -73,6 +73,10 @@ Use these, not a `linkml-lint` or `gen-project` installed elsewhere: the version
 
 The gate after every change: `lint`, then `gen-project`, then `test`. Example data lives under `tests/data/valid/` and `tests/data/invalid/` as `<ClassName>-<anything>.yaml`; the class is read from the name. The `linkml-author` skill ([lmodel/schema-sidecar](https://github.com/lmodel/schema-sidecar)) edits the schema this way and knows the metamodel; install it with `npx skills add lmodel/schema-sidecar --skill linkml-author --yes`.
 
+## Release it
+
+`linkml-release.yaml`, in `.github/workflows/` (or the folder Forgejo reads), attaches the schema to a release as one file with every import folded in, `<PROJ_SLUG>.linkml.yaml`, beside its checksum. A person starts it with the release's tag. It runs on each published release only when the repository variable `LINKML_RELEASE_ENABLED` is `true`. Whoever imports the schema copies that file at a tag.
+
 ## Never run here
 
 - `just setup`: it runs `git init` and commits, which would nest a repository inside this one.
@@ -90,11 +94,11 @@ cd .linkml && just update       # copier update --trust --skip-answered, then uv
 
 ## Beside a knowledge bundle (`.lokf/`)
 
-A [Knowledge Trust Ladder (KTL)](https://w3id.org/ktl/) bundle in `.lokf/` belongs to KTL, which maintains it. Nothing here writes there, and the schema imports nothing from it. A bundle takes the schema once it is published, as a tag and the file `just merged` writes, and ktl-librarian adapts it into the bundle's vocabulary.
+A [Knowledge Trust Ladder (KTL)](https://w3id.org/ktl/) bundle in `.lokf/` belongs to KTL, which maintains it. Nothing here writes there, and the schema imports nothing from it. A bundle takes the schema once it is published, as the file attached to a release, and ktl-librarian adapts it into the bundle's vocabulary.
 
 ## Remove it
 
-Three deletions and two edits, nothing else references it: `rm -rf .linkml linkml_schema` and the workflow `linkml-sidecar.yaml`, then drop the sidecar aside from `README.md` and the `## Schema` section from `llms.txt`.
+Delete `.linkml/`, `linkml_schema` and the workflows `linkml-sidecar.yaml` and `linkml-release.yaml`. Then drop the sidecar aside from `README.md` and the `## Schema` section from `llms.txt`. Nothing else references it.
 
 ## Learn more
 

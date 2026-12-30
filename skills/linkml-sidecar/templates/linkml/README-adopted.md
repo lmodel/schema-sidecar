@@ -4,4 +4,4 @@ This sidecar was given a schema the repository already had: `<SCHEMA_FILE>`. `co
 
 ## Remove it
 
-Two deletions, nothing else references it: `rm -rf .linkml` and the workflow `linkml-sidecar.yaml`. The schema stays where it is, as it was; no doorway, README aside or `llms.txt` section was added for an adopted schema.
+Delete `.linkml/` and the workflows `linkml-sidecar.yaml` and `linkml-release.yaml`; nothing else references it. The schema stays where it is, as it was; no doorway, README aside or `llms.txt` section was added for an adopted schema.

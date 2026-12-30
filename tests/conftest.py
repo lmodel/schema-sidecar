@@ -27,6 +27,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,6 +42,9 @@ SCAFFOLD_PY = SIDECAR / "scripts" / "linkml-scaffold.py"
 PREFLIGHT = TEMPLATES / "scripts" / "linkml-preflight.sh"
 WORKFLOW = TEMPLATES / "github" / "linkml-sidecar.yaml"
 FORGEJO_WORKFLOW = TEMPLATES / "forgejo" / "linkml-sidecar.yaml"
+RELEASE_WORKFLOW = TEMPLATES / "github" / "linkml-release.yaml"
+FORGEJO_RELEASE_WORKFLOW = TEMPLATES / "forgejo" / "linkml-release.yaml"
+MERGED_RECIPE = TEMPLATES / "project.justfile.merged"
 FAKE_COPIER = TESTS / "fake_copier.py"
 # The oldest Python the package, the scaffold and the preflight ask for.
 OLDEST_PYTHON = re.search(r'^requires-python = ">=(3\.\d+)"$', (REPO / "pyproject.toml").read_text(encoding="utf-8"), re.M)[1]
@@ -224,6 +228,8 @@ def _isolated_environment(tmp_path_factory):
     patch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
     patch.setenv("GIT_CONFIG_SYSTEM", "/dev/null")
     patch.setenv("TMPDIR", str(tmp_path_factory.getbasetemp()))
+    # tempfile has read TMPDIR by now, and would answer from its cache.
+    patch.setattr(tempfile, "tempdir", None)
     # An identity for every git call, even one that does not go through Git:
     # without it git builds one from the host's FQDN, a 15 s DNS wait on a
     # machine whose hostname does not resolve.
