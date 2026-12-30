@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-30
+
 ### Added
 
 - **A second Step 5 workflow, `linkml-release.yaml`, attaches the schema to a release as one file with every import folded in, on GitHub and on Forgejo.** A person starts it for a tag, or the repository variable `LINKML_RELEASE_ENABLED` has it run on every published release.
