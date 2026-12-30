@@ -31,7 +31,7 @@ generated:
 status: draft
 verified:
   - by: process:ktl-librarian
-    at: "2026-10-22T18:19:05Z"
+    at: "2026-12-30T00:26:12Z"
 references:
   - https://w3id.org/lmodel/schema-sidecar/knowledge/services/schema-sidecar-package
   - https://w3id.org/lmodel/schema-sidecar/knowledge/services/repository-contract

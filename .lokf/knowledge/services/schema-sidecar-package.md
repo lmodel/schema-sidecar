@@ -31,6 +31,9 @@ generated:
   at: "2026-12-29T23:38:15Z"
   revision: "f7ca7e93e3a3bfe024bff0b9603024f5916a9699"
 status: draft
+verified:
+  - by: process:ktl-librarian
+    at: "2026-12-30T00:26:12Z"
 ---
 
 # Overview
