@@ -1,8 +1,8 @@
 name: PyPI
 
-# Builds the schema-sidecar package from a release tag and uploads it where
-# the PYPI_RELEASE_ENABLED variable says: unset or "false", nowhere;
-# "testpypi", TestPyPI; "true", PyPI. publish.yml dispatches it on the tag.
+# Builds the schema-sidecar package from a release tag, and uploads it to
+# PyPI when the PYPI_RELEASE_ENABLED variable is "true". publish.yml
+# dispatches it on the tag.
 on:
   workflow_dispatch:
     inputs:
@@ -100,14 +100,14 @@ jobs:
           if-no-files-found: error
 
   upload:
-    name: Upload to ${{ vars.PYPI_RELEASE_ENABLED == 'true' && 'PyPI' || 'TestPyPI' }}
+    name: Upload to PyPI
     needs: build
-    if: vars.PYPI_RELEASE_ENABLED == 'true' || vars.PYPI_RELEASE_ENABLED == 'testpypi'
+    if: vars.PYPI_RELEASE_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
-      name: ${{ vars.PYPI_RELEASE_ENABLED == 'true' && 'pypi' || 'testpypi' }}
-      url: ${{ vars.PYPI_RELEASE_ENABLED == 'true' && 'https://pypi.org/project/schema-sidecar/' || 'https://test.pypi.org/project/schema-sidecar/' }}
+      name: pypi
+      url: https://pypi.org/project/schema-sidecar/
     permissions:
       id-token: write # trusted publishing
     steps:
@@ -124,7 +124,7 @@ jobs:
       - name: Upload schema-sidecar
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
-          repository-url: ${{ vars.PYPI_RELEASE_ENABLED == 'true' && 'https://upload.pypi.org/legacy/' || 'https://test.pypi.org/legacy/' }}
+          repository-url: https://upload.pypi.org/legacy/
           packages-dir: dist/
           skip-existing: true
           attestations: true
