@@ -1,6 +1,6 @@
 # The schema-sidecar website
 
-This folder builds the site that the Knowledge website workflow publishes to GitHub Pages at `https://lmodel.github.io/schema-sidecar/`. Every page comes from a file the repository already holds, so a change to the site is a change to that file.
+This folder builds the site that the Knowledge website workflow publishes to GitHub Pages at `https://lmodel.github.io/schema-sidecar/`. Every page comes from a file the repository already holds.
 
 ## Preview it
 
@@ -27,7 +27,7 @@ Where a registry is blocked, name a mirror of it:
 
 ## What the site shows
 
-No setting names any of these. The build looks for each and shows what it finds.
+The build looks for each of these and shows what it finds. `site.toml` can name another place for some of them.
 
 | Repository file | On the site |
 | --- | --- |
@@ -54,7 +54,7 @@ A release page links the repository, the docs and the bundle at the release's ta
 
 ## What to edit
 
-- **A page's words:** edit the file it comes from: the README, `SPEC.md`, a page under `docs/`, the schema or a concept. A concept changes through the librarian and the curator, like any other change to the bundle.
+- **A page's words:** edit the file it comes from: the README, `SPEC.md`, a page under `docs/`, the schema or a concept. A concept changes through the librarian and the curator.
 - **The site's own values:** edit `site.toml`: its address, title and description, the repository, and optionally a logo, the docs pages' groups, more docs folders to leave out, old addresses to redirect, and the data to publish. A comment above each says what it takes.
 - **Its look:** edit `assets/css/custom.css`, which is this repository's own and is loaded last. The colours and the trust tones are custom properties at the top of `assets/css/site.css`.
 
@@ -68,6 +68,6 @@ Those two files and this one are the repository's own. Every other file in this 
 - **Databases:** a database's page runs SQLite's WebAssembly build from the site's `js/` folder, on a copy of the database opened only for reading. It writes what the database holds as text.
 - **Images:** an image from another site loads from that site's own address, with no referrer.
 
-Raw HTML that GitHub allows can still mislead, such as a link whose words name another address, so review still matters.
+Raw HTML that GitHub allows can still mislead, such as a link whose words name another address.
 
 The two typefaces, Source Serif 4 for headings and Atkinson Hyperlegible Next for text, are served from the site under the SIL Open Font License 1.1, whose text is beside them in `static/fonts/`.

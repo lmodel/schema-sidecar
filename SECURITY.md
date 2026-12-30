@@ -18,7 +18,7 @@ It releases two Agent Skills, `linkml-sidecar` and `linkml-author`, under one ta
 - `pypi.yml` builds the `schema-sidecar` package from the tag under a read-only token. A second job uploads the package by trusted publishing, holding only `id-token: write`. After an upload to PyPI, a third job attaches the package's checksums and a build-provenance attestation to the release.
 - `knowledge-release.yaml` attaches the knowledge bundle as a zip, with its `.sha256` and a build-provenance attestation.
 
-The repository variable `PYPI_RELEASE_ENABLED` says where the package is uploaded: to PyPI when it is `true`, to TestPyPI when it is `testpypi`, and otherwise not at all.
+The package is uploaded to PyPI only when the repository variable `PYPI_RELEASE_ENABLED` is `true`.
 
 The package carries the skills and the copier template at the tag the scaffold pins, with a record of its commit and git tree. The scaffold checks that record offline before it uses the copy.
 
@@ -34,7 +34,7 @@ The package carries the skills and the copier template at the tag the scaffold p
 | `knowledge-librarian.yaml`, `knowledge-sync.yaml` and `.lokf/scripts/`, copies of the `ktl-sidecar` templates | The librarian's agent job does not hold a write token, the sync does not run an agent, and a person merges each pull request. [Prompt-injection guards](https://github.com/noelmcloughlin/knowledge-trust-ladder/blob/main/docs/threat-model.md#prompt-injection-guards). |
 | The scaffold, run by an agent in another repository | It checks the carried template's git tree and pin against its record before it uses the copy. |
 
-Every workflow declares `permissions: {}` at the top, pins its actions to commit hashes, and runs harden-runner in audit mode. The repository settings require that pinning, block deletion and force-pushes on `main`, block moving or deleting a `v*` tag, and turn on secret scanning with push protection. A job in the `release` Environment waits for a required reviewer's approval.
+Every workflow declares `permissions: {}` at the top, pins its actions to commit hashes, and runs harden-runner in audit mode. The repository settings require that pinning, block deletion and force-pushes on `main`, block moving or deleting a `v*` tag, and turn on secret scanning with push protection. The `release` Environment does not require a reviewer's approval.
 
 ## Not covered
 
