@@ -24,8 +24,8 @@ sources:
   - resource: .github/workflows/scorecard.yml
 generated:
   by: process:ktl-librarian
-  at: "2026-12-29T23:38:15Z"
-  revision: "270e30199fd8c27b2f1f81fa34b29aab356873b8"
+  at: "2026-12-30T00:07:15Z"
+  revision: "sha256:f2c4abbd580b177d6bf9646c5337e2bf092dc688d6c668b05860791f9db2d578"
 status: draft
 ---
 
@@ -42,11 +42,11 @@ Only the latest release receives fixes.[^security-supported-versions] A security
 ## What holds each surface
 
 - `validate.yml` and `knowledge-registrar.yaml` run on pull requests in read-only jobs, and the tests install the versions `tests/requirements.txt` pins.
-- `publish.yml` and `pypi.yml` are dispatched by hand. Their write scopes sit in the `release` environment, limited to `main`, and the `pypi` environment, limited to `v*` tags.
+- `publish.yml` and `pypi.yml` are dispatched by hand. Tagging and releasing run in the `release` environment, limited to `main`, which does not require a reviewer's approval. The upload runs in the `pypi` environment, limited to `v*` tags. The job that attaches the package's checksums holds `contents: write` outside any environment.
 - `semantic-release.yml` runs semantic-release with `--dry-run` only, and commits the promoted changelog section itself.
 - `knowledge-website.yaml` builds under a read-only token, and only its deploy job can write to Pages.
 - `scorecard.yml` and `codeql.yml` publish the OpenSSF Scorecard and scan the code from a read-only checkout.
-- The knowledge librarian's agent job holds no write token, the knowledge sync runs no agent, and a person merges each pull request.
+- The knowledge librarian's agent job does not hold a write token, the knowledge sync does not run an agent, and a person merges each pull request.
 - The scaffold, which an agent runs in another repository, checks the carried template against its record and the pin before it uses the copy.
 
 Every workflow declares `permissions: {}` at the top, pins its actions to commit hashes, and runs harden-runner in audit mode.[^security-workflow-permissions] The repository's settings require that pinning, block deletion of and force-pushes to `main`, block moving or deleting a `v*` tag, and turn on secret scanning with push protection.

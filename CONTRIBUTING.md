@@ -70,4 +70,11 @@ AI assistance is welcome; these skills exist for agents to run. You are still th
 
 ## Releasing (maintainers)
 
-Each merge to `main` that carries a `feat:`, `fix:`, `security:` or breaking commit waits in `semantic-release.yml` for a reviewer of the `release` environment; once approved, it promotes `## [Unreleased]` to the next version. Then run `publish.yml` by hand with that version: it checks the contract and the tests again, and `gh skill publish` creates the tag and the release, so both skills release together under that tag. It then dispatches `pypi.yml`, which builds the schema-sidecar package from the tag and uploads it where the `PYPI_RELEASE_ENABLED` variable says: unset, nowhere; `testpypi`, TestPyPI; `true`, PyPI. Before the first upload, limit the `pypi` and `testpypi` environments to `v*` tags and register each index's pending publisher: owner `lmodel`, repository `schema-sidecar`, workflow `pypi.yml`, and that environment. A pull request whose commits would release needs a typed title, since a squash merge takes its subject from it. Installers read the tag; the plugin marketplace reads `main`, and `plugin.json` carries no `version` so that it always does.
+1. Merge the pull request. When the merge to `main` carries a `feat:`, `fix:`, `security:` or breaking commit, `semantic-release.yml` promotes `## [Unreleased]` to the next version. Its job runs in the `release` environment, which does not require a reviewer's approval.
+2. Run `publish.yml` by hand with that version. It checks the contract and the tests again, and `gh skill publish` creates the tag and the release, so both skills release together under that tag. It then dispatches `pypi.yml`, which builds the schema-sidecar package from the tag and uploads it to PyPI when the `PYPI_RELEASE_ENABLED` variable is `true`.
+
+A pull request whose commits would release needs a typed title, since a squash merge takes its subject from it.
+
+Before the first upload, limit the `pypi` environment to `v*` tags and register the pending publisher on PyPI: owner `lmodel`, repository `schema-sidecar`, workflow `pypi.yml`, and that environment.
+
+Installers read the tag. The plugin marketplace reads `main`, and `plugin.json` carries no `version` so that it always does.

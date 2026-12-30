@@ -2,7 +2,7 @@
 type: Policy
 id: https://w3id.org/lmodel/schema-sidecar/knowledge/policies/releasing
 title: Releasing
-description: "How a release is cut: semantic-release.yml waits for a reviewer of the release environment and then promotes Unreleased in CHANGELOG.md to the next version, a maintainer runs publish.yml by hand with that version, gh skill publish creates the tag and the release for both skills, and publish.yml dispatches the knowledge bundle's zip and pypi.yml, which uploads the package where PYPI_RELEASE_ENABLED says."
+description: "How a release is cut: semantic-release.yml promotes Unreleased in CHANGELOG.md to the next version after a merge to main, a maintainer runs publish.yml by hand with that version, gh skill publish creates the tag and the release for both skills, and publish.yml dispatches the knowledge bundle's zip and pypi.yml, which uploads the package to PyPI when PYPI_RELEASE_ENABLED is true."
 resource: CONTRIBUTING.md
 tags:
   - release
@@ -13,10 +13,10 @@ tags:
 sources:
   - resource: CONTRIBUTING.md
     id: contributing-releasing-types
-    excerpt: carries a `feat:`, `fix:`, `security:` or breaking commit waits in `semantic-release.yml` for a reviewer of the `release` environment
+    excerpt: carries a `feat:`, `fix:`, `security:` or breaking commit, `semantic-release.yml` promotes
   - resource: CONTRIBUTING.md
     id: contributing-pypi-variable
-    excerpt: "uploads it where the `PYPI_RELEASE_ENABLED` variable says: unset, nowhere; `testpypi`, TestPyPI; `true`, PyPI"
+    excerpt: uploads it to PyPI when the `PYPI_RELEASE_ENABLED` variable is `true`
   - resource: .github/workflows/semantic-release.yml
   - resource: .github/workflows/publish.yml
   - resource: .github/workflows/pypi.yml
@@ -26,8 +26,8 @@ sources:
   - resource: .claude-plugin/plugin.json
 generated:
   by: process:ktl-librarian
-  at: "2026-12-29T23:38:15Z"
-  revision: "5870c8b632f34b38c874468d27cd2cd0261cb905"
+  at: "2026-12-30T00:07:15Z"
+  revision: "sha256:47d0f8f226117fefcefb5c2988fd8da88e164891b27f27ae697cf4ccc7463585"
 status: draft
 verified:
   - by: process:ktl-librarian
@@ -39,14 +39,14 @@ references:
 
 # Overview
 
-A merge to `main` that carries a `feat:`, `fix:`, `security:` or breaking commit waits in `semantic-release.yml` for a reviewer of the `release` environment.[^contributing-releasing-types] Once a reviewer approves it, the workflow promotes `## [Unreleased]` in `CHANGELOG.md` to the next version. It runs semantic-release with `--dry-run` only, so it creates no tag and no release.
+When a merge to `main` carries a `feat:`, `fix:`, `security:` or breaking commit, `semantic-release.yml` promotes `## [Unreleased]` in `CHANGELOG.md` to the next version.[^contributing-releasing-types] Its job runs in the `release` environment, which does not require a reviewer's approval. The workflow runs semantic-release with `--dry-run` only, so it creates no tag and no release.
 
 A maintainer then runs `publish.yml` by hand with that version, as `vMAJOR.MINOR.PATCH`. The workflow refuses a version that is not the changelog's top entry, or a tag that exists. It runs the contract and the tests again, and `gh skill publish` creates the tag and the release. Both skills are released together under that tag.
 
 `publish.yml` then dispatches two workflows on the new tag:
 
 - `knowledge-release.yaml` attaches the knowledge bundle to the release as a zip.
-- `pypi.yml` builds the schema-sidecar package and uploads it where the repository variable `PYPI_RELEASE_ENABLED` says: nowhere when it is unset, TestPyPI for `testpypi`, and PyPI for `true`.[^contributing-pypi-variable]
+- `pypi.yml` builds the schema-sidecar package and uploads it to PyPI when the repository variable `PYPI_RELEASE_ENABLED` is `true`.[^contributing-pypi-variable]
 
 ## What a pull request needs
 
