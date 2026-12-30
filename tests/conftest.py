@@ -27,6 +27,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -224,6 +225,8 @@ def _isolated_environment(tmp_path_factory):
     patch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
     patch.setenv("GIT_CONFIG_SYSTEM", "/dev/null")
     patch.setenv("TMPDIR", str(tmp_path_factory.getbasetemp()))
+    # tempfile has read TMPDIR by now, and would answer from its cache.
+    patch.setattr(tempfile, "tempdir", None)
     # An identity for every git call, even one that does not go through Git:
     # without it git builds one from the host's FQDN, a 15 s DNS wait on a
     # machine whose hostname does not resolve.
