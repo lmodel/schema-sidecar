@@ -22,14 +22,14 @@ sources:
   - resource: website
 generated:
   by: process:ktl-librarian
-  at: "2026-12-29T23:50:26Z"
-  revision: "sha256:45e70a5311661bb6f9e019a970c9695395cd7faf7daa0e3db884cc5f7ff4cfed"
+  at: "2026-12-30T00:07:15Z"
+  revision: "sha256:af3861645c4c3956f1b7c50e0a9d554164982ab2b9fe5f38c488d0d4abc0ecce"
 status: draft
 ---
 
 # Overview
 
-The folder `website/` builds the site that the Knowledge website workflow publishes to GitHub Pages, at `https://lmodel.github.io/schema-sidecar/`. Hugo builds it. Every page comes from a file the repository already holds, so a change to the site is a change to that file.
+The folder `website/` builds the site that the Knowledge website workflow publishes to GitHub Pages, at `https://lmodel.github.io/schema-sidecar/`. Hugo builds it. Every page comes from a file the repository already holds.
 
 - Each concept in `.lokf/knowledge/` becomes a page under `knowledge/`, with its trust label from `knowledge-report.sh`, its sources and its relations both ways. The bundle also gives the health page and the graph.
 - The four files `lokf export` writes are served under `knowledge/`, beside each concept's own Markdown file and its JSON-LD. The bundle log is served as an Atom feed, `knowledge/log.xml`.
@@ -57,7 +57,7 @@ Where PyPI is blocked, name a mirror of it in `UV_DEFAULT_INDEX`. Where the npm 
 
 ## What to edit
 
-- **A page's words:** edit the file it comes from: the README, a page under `docs/`, or a concept. A concept changes through the librarian and the curator like any other change to the bundle.
+- **A page's words:** edit the file it comes from: the README, a page under `docs/`, or a concept. A concept changes through the librarian and the curator.
 - **The site's own values:** edit `website/site.toml`: its address, title and description, the repository, and the optional settings. A comment above each says what it takes.
 - **Its look:** edit `website/assets/css/custom.css`, which is this repository's own and is loaded last.
 

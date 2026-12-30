@@ -2,6 +2,9 @@
 
 ## 2026-12-30
 
+* **Changed**: Security policy says that the `release` environment does not require a reviewer's approval, in place of the 2026-12-29 text that said a job waits for one.
+* **Changed**: Releasing says that the changelog promotion does not wait for a reviewer, and names PyPI as the one index.
+* **Changed**: Knowledge website drops two closing clauses, as `website/README.md` does.
 * **Prose**: reworded 2 concept bodies in plain English. No link, number or frontmatter changed.
 
 ## 2026-12-29
