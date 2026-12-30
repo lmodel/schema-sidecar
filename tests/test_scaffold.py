@@ -13,7 +13,7 @@ import re
 
 import pytest
 
-from conftest import FACTS, OLDEST_PYTHON, SCAFFOLD, SIDECAR as SKILL, TEMPLATES, Git, add_lokf, bash, have, load_scaffold_module, make_host, matches, pin, read, run, scaffold, template_src, tokens_left, tree, write
+from conftest import FACTS, MERGED_RECIPE, OLDEST_PYTHON, SCAFFOLD, SIDECAR as SKILL, TEMPLATES, Git, add_lokf, bash, have, load_scaffold_module, make_host, matches, pin, read, run, scaffold, template_src, tokens_left, tree, write
 
 MARKER = "linkml-sidecar: the linkml_schema doorway"
 OURS = "_commit: v0.5.0\n_src_path: gh:linkml/linkml-project-copier\n"
@@ -543,12 +543,12 @@ def test_every_sidecar_gets_the_merged_recipe_once(tmp_path, adopt):
     assert scaffold(host, *args, facts=facts)
     justfile = host / ".linkml" / "project.justfile"
     block = read(justfile)
-    assert block.count(MERGED) == 1 and "\nmerged:\n" in block and "gen-linkml --mergeimports" in block
+    assert block.count(MERGED) == 1 and block.endswith("\n\n" + read(MERGED_RECIPE))
     assert (MARKER in block) is not adopt
     write(justfile, block[: block.index("# ---- linkml-sidecar")])
     env = dict(FACTS, LINKML_TEMPLATE_SKIP_PIN_CHECK="1") if not adopt else {"LINKML_TEMPLATE_SKIP_PIN_CHECK": "1"}
     result = bash(SCAFFOLD, "--host", str(host), "--repair", "project.justfile", env=env)
-    assert result and read(justfile).count(MERGED) == 1 and (MARKER in read(justfile)) is not adopt, result.out
+    assert result and read(justfile) == block, result.out
 
 
 @pytest.mark.skipif(not have("just"), reason="just not installed locally")
@@ -557,8 +557,9 @@ def test_the_merged_recipe_is_listed(tmp_path):
     assert scaffold(host)
     result = run(["just", "--justfile", host / ".linkml" / "justfile", "--summary"], cwd=host)
     assert result and "merged" in result.out.split(), result.out
-    dry = run(["just", "--justfile", host / ".linkml" / "justfile", "--dry-run", "merged"], cwd=host)
-    assert dry and "-o project/linkml/demo.yaml src/demo/schema/demo.yaml" in dry.out, dry.out
+    for args, target in (((), "project/linkml/demo.yaml"), (("out dir/demo.linkml.yaml",), "out dir/demo.linkml.yaml")):
+        dry = run(["just", "--justfile", host / ".linkml" / "justfile", "--dry-run", "merged", *args], cwd=host)
+        assert dry and dry.out.endswith(f" src/demo/schema/demo.yaml '{target}'"), dry.out
 
 
 def test_every_template_token_is_one_the_scaffold_knows():
@@ -741,7 +742,7 @@ def test_the_real_template_passes_the_gate_on_a_plain_host(tmp_path):
     merged = read(host / ".linkml" / "project" / "linkml" / "demo.yaml")
     assert merged.startswith("name: demo\n") and "\n  Person:\n" in merged and "\nimports:" not in merged, merged[:2000]
     source = read(host / ".linkml" / "src" / "demo" / "schema" / "demo.yaml")
-    assert merged.count("attributes:") == source.count("attributes:"), "gen-linkml copied the slots into the classes"
+    assert merged.count("attributes:") == source.count("attributes:"), "the slots were copied into the classes"
     # copier refuses a dirty destination, so the sidecar is committed first, as Step 4 says.
     git = Git(host)
     git("add", "-A")

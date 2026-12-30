@@ -4,7 +4,7 @@ This page explains how schema-sidecar gives a repository a LinkML data model, at
 
 ## A sidecar beside the code
 
-A **sidecar** is one hidden folder, `.linkml/`, beside the host's code. It holds a complete [linkml-project-copier](https://github.com/linkml/linkml-project-copier) project: the schema in one file, and a `just` recipe for every generator, from JSON Schema and Pydantic models to OWL, SHACL, TypeScript and a documentation site. One visible doorway, `linkml_schema`, links to the schema's folder for file managers that hide dot-folders. One workflow checks the schema on every pull request that touches it. Nothing in the host's build depends on any of it, and the README inside says how to remove it.
+A **sidecar** is one hidden folder, `.linkml/`, beside the host's code. It holds a complete [linkml-project-copier](https://github.com/linkml/linkml-project-copier) project: the schema in one file, and a `just` recipe for every generator, from JSON Schema and Pydantic models to OWL, SHACL, TypeScript and a documentation site. One visible doorway, `linkml_schema`, links to the schema's folder for file managers that hide dot-folders. One workflow checks the schema on every pull request that touches it, and another attaches it to a release as one file. Nothing in the host's build depends on any of it, and the README inside says how to remove it.
 
 The schema is the source: everything the generators write is build output.
 
@@ -31,7 +31,7 @@ Both skills find a schema by its files, never by its folder's name, as [layouts.
 
 ## Who owns which file
 
-The template owns most of `.linkml/`: the justfile, `pyproject.toml`, `mkdocs.yml` and the rest that copier renders, and only a template update changes them. One line is the exception: for an adopted schema, the scaffold makes the `lint` line of `justfile` name the schema file. The host owns the schema, its tests and example data, the sidecar's README, license and docs pages, and `generators.yaml`. The skill owns the preflight it installed and the doorway and `merged` recipes it appended to `project.justfile`. Its `--repair` restores one that is missing, and replaces a preflight an earlier release wrote. [The README every sidecar carries](../skills/linkml-sidecar/templates/linkml/README.md) maps every file to its owner.
+The template owns most of `.linkml/`: the justfile, `pyproject.toml`, `mkdocs.yml` and the rest that copier renders, and only a template update changes them. One line is the exception: for an adopted schema, the scaffold makes the `lint` line of `justfile` name the schema file. The host owns the schema, its tests and example data, the sidecar's README, license and docs pages, and `generators.yaml`. The skill owns the preflight it installed and the doorway and `merged` recipes it appended to `project.justfile`. Its `--repair` restores one that is missing, and replaces a preflight or a `merged` recipe an earlier release wrote. [The README every sidecar carries](../skills/linkml-sidecar/templates/linkml/README.md) maps every file to its owner.
 
 The template assumes it owns a repository root, so it renders workflows, governance files, a `setup` recipe and a `deploy` recipe that are inert or harmful in a subfolder. The scaffold switches each of them off, and [template-assumptions.md](../skills/linkml-sidecar/references/template-assumptions.md) says how, row by row. Its last column marks the rows that a `layout: sidecar` answer would remove. [linkml-project-copier#187](https://github.com/linkml/linkml-project-copier/issues/187) proposes that answer upstream.
 
@@ -43,11 +43,11 @@ The host is somebody's repository, and what it holds is data. A name in it canno
 
 ## What never runs
 
-In a sidecar, `just setup` runs `git init` and commits, which would nest a repository inside the host, and `just deploy` pushes the root of the host's `gh-pages` branch. Neither ever runs there. At the root of a new repository with no git yet, `just setup` is the template's own first run. The workflow builds the site and publishes it under the `linkml/` subpath only, once a repository variable says so: to GitHub Pages, or to Codeberg Pages with the Forgejo workflow.
+In a sidecar, `just setup` runs `git init` and commits, which would nest a repository inside the host, and `just deploy` pushes the root of the host's `gh-pages` branch. Neither ever runs there. At the root of a new repository with no git yet, `just setup` is the template's own first run. The sidecar's workflow builds the site and publishes it under the `linkml/` subpath only, once a repository variable says so: to GitHub Pages, or to Codeberg Pages with the Forgejo workflow. The release workflow waits in the same way: until a person starts it or sets its variable, a release gains nothing.
 
 ## With Knowledge Trust Ladder
 
-A [Knowledge Trust Ladder (KTL)](https://w3id.org/ktl/) bundle, `.lokf/`, belongs to KTL, which maintains it. Neither skill writes there, and the schema imports nothing from it. The skills take a schema as far as a published release. A bundle's *domain vocabulary* may draw on several published schemas, from this repository or any other, and ktl-librarian builds it with `lokf adapt` ([domain-vocabulary.md](https://github.com/noelmcloughlin/knowledge-trust-ladder/blob/main/skills/ktl-librarian/references/domain-vocabulary.md)).
+A [Knowledge Trust Ladder (KTL)](https://w3id.org/ktl/) bundle, `.lokf/`, belongs to KTL, which maintains it. Neither skill writes there, and the schema imports nothing from it. The skills take a schema as far as a published release, with the schema attached to it as one file. A bundle's *domain vocabulary* may draw on several published schemas, from this repository or any other, and ktl-librarian builds it with `lokf adapt` ([domain-vocabulary.md](https://github.com/noelmcloughlin/knowledge-trust-ladder/blob/main/skills/ktl-librarian/references/domain-vocabulary.md)).
 
 ## Keeping it current
 
@@ -57,10 +57,10 @@ linkml-sidecar's `--check` says where a project stands against the skill's pin, 
 
 | | |
 | --- | --- |
-| How to install the two skills, pin them and turn on the workflow | [install.md](install.md) |
+| How to install the two skills, pin them and turn on the workflows | [install.md](install.md) |
 | Another operating system or forge, a company network, or no git | [portability.md](../skills/linkml-sidecar/references/portability.md) |
 | What each preflight line means, and who fixes it | [prerequisites.md](../skills/linkml-sidecar/references/prerequisites.md) |
-| The workflow's jobs, and the Forgejo version | [automation.md](../skills/linkml-sidecar/references/automation.md) |
+| What the two workflows do, and their Forgejo versions | [automation.md](../skills/linkml-sidecar/references/automation.md) |
 | Designing a schema that others can import | [schema-design.md](../skills/linkml-author/references/schema-design.md) |
 | Contributing, and what each release changed | [CONTRIBUTING.md](../CONTRIBUTING.md), [CHANGELOG.md](../CHANGELOG.md) |
 

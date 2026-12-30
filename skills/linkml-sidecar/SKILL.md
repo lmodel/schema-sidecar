@@ -90,7 +90,7 @@ In order, it refuses what stands in the way, checks the facts against the templa
 
 `--repair PATH` restores one missing owned file of a finished sidecar (the preflight, the README, the docs pages, `LICENSE`, a dummy file, `project.justfile`'s doorway and `merged` recipes, or an adopted sidecar's `src/<slug>/schema/README.md`), from the facts the sidecar's answers and config hold. A file that is there is left alone: unchanged, there is nothing to do; changed, the run is refused (exit 3) until the file is moved aside, so an edit is never overwritten. A template-owned file comes back from git history, not from `just update`.
 
-`--repair scripts/linkml-preflight.sh`, in a sidecar or a root project, also replaces a copy an earlier release of this skill wrote, and `--repair justfile` gives an adopted sidecar the lint line that reads the schema file. `--repair generators.yaml` moves a finished project's `config.yaml` to `.linkml/generators.yaml`, the sidecar's or a root project's (`--host` names one elsewhere). When the preflight's `generators` line offers it, ask the person first; a new sidecar needs no asking. What `just update` then does not overwrite is row 20 of [references/template-assumptions.md](references/template-assumptions.md).
+`--repair scripts/linkml-preflight.sh` and `--repair project.justfile`, in a sidecar or a root project, also replace a preflight or a `merged` recipe an earlier release of this skill wrote. `--repair justfile` gives an adopted sidecar the lint line that reads the schema file. `--repair generators.yaml` moves a finished project's `config.yaml` to `.linkml/generators.yaml`, the sidecar's or a root project's (`--host` names one elsewhere). When the preflight's `generators` line offers it, ask the person first; a new sidecar needs no asking. What `just update` then does not overwrite is row 20 of [references/template-assumptions.md](references/template-assumptions.md).
 
 `--check` writes nothing. It says where a finished sidecar's or root project's template stands against the pin, whether its preflight is this skill's copy, and which owned files, recipes or settings are missing. A `next:` line names the option that puts each right. `--update` moves a finished project's template to the pin with `copier update`. It runs only on a committed, unchanged tree, after checking the two versions copier renders in a copy of the template it fetched once, and leaves the diff uncommitted for a person to read. [references/layouts.md](references/layouts.md#check-and-update) gives every line and check.
 
@@ -125,18 +125,20 @@ just --justfile .linkml/justfile test      # generate into tmp/, pytest, run the
 
 **At the root** drop `--justfile .linkml/justfile`. With no git yet, `just setup` replaces `install`: it runs `git init`, the install, a first commit of everything in the folder, `gen-project` and `gen-doc`, so first put any agent folder (`.claude/`, `.agents/`) in `.gitignore`. With git already there, never `just setup`.
 
-In a sidecar, `just` runs each recipe inside `.linkml/`, so these work from the host's root; `uvx --from rust-just just` stands in for an uninstalled `just`. Fix findings, then commit `.linkml/` **including `uv.lock`** (Step 5's workflow installs from it), unless `.linkml/` is gitignored (Step 0). A lint finding in an adopted schema is the host's to decide: report it. With no `git`, no `uv`, no copier or no network there is no sidecar to make and no fallback; say so and stop after Step 0.
+In a sidecar, `just` runs each recipe inside `.linkml/`, so these work from the host's root; `uvx --from rust-just just` stands in for an uninstalled `just`. Fix findings, then commit `.linkml/` **including `uv.lock`** (Step 5's workflows install from it), unless `.linkml/` is gitignored (Step 0). A lint finding in an adopted schema is the host's to decide: report it. With no `git`, no `uv`, no copier or no network there is no sidecar to make and no fallback; say so and stop after Step 0.
 
 ## Step 5 - Install the automation (optional)
 
-**Skip this step if `.linkml/` is gitignored, or at the root**, where the template's own workflows in `.github/workflows/` run the gate and deploy the docs; they pin actions by tag, not by commit. The workflow templates have no placeholders.
+**Skip this step if `.linkml/` is gitignored.** Copy each workflow from `templates/github/` to `.github/workflows/`, its name and bytes unchanged. On Forgejo or Codeberg, copy it from `templates/forgejo/` to the folder the preflight's `workflows` line names.
 
-| Template | Destination |
+| Workflow | What it does |
 | --- | --- |
-| `templates/github/linkml-sidecar.yaml` | `.github/workflows/linkml-sidecar.yaml`: on a pull request or push that touches `.linkml/**`, every step runs in `.linkml/` (`working-directory`), installs from `uv.lock` with `--locked`, then `just lint` and `just test`, on one Python version. On the repository's default branch, whatever its name, a second job builds the docs site and keeps it as an artifact. A third publishes it under the `linkml/` subpath of the host's `gh-pages` branch, replacing that subpath alone, only once the repository variable `LINKML_DOCS_ENABLED` is `true` |
-| `templates/forgejo/linkml-sidecar.yaml` | On Forgejo or Codeberg instead: the same gate, in the folder the preflight's `workflows` line names, publishing to Codeberg Pages |
+| `linkml-sidecar.yaml`, for a sidecar only | On a pull request or push that touches `.linkml/**`, it runs `just lint` and `just test` there, installed from `uv.lock`. On the default branch it also builds the docs site. It publishes the site under the `linkml/` subpath of the host's Pages, and replaces nothing else there, only once the repository variable `LINKML_DOCS_ENABLED` is `true` |
+| `linkml-release.yaml`, for a sidecar or a root project | It attaches the schema to a release as one file with every import folded in, `<slug>.linkml.yaml`. A person starts it for a release's tag. It runs on each published release only once the repository variable `LINKML_RELEASE_ENABLED` is `true` |
 
-With `--adopt`, add the schema's folder (`"<dir>/**"`) to both `paths:` lists, so an edit to the schema runs the gate too; for a schema at the root, add the file and each module it imports. The template's own workflows under `.linkml/.github/` are inert there and stay as the template's copies. [references/automation.md](references/automation.md) says what each job does, the variable to set, what the Forgejo version changes, and the two one-line suggestions to make to the host.
+At the root, the template's own workflows run the gate and deploy the docs; they pin actions by tag, not by commit. Under `.linkml/.github/` they are inert, and stay.
+
+With `--adopt`, add the schema's folder (`"<dir>/**"`) to both `paths:` lists of `linkml-sidecar.yaml`, so an edit to the schema runs the gate too; for a schema at the root, add the file and each module it imports. [references/automation.md](references/automation.md) says what each job does, how to set each workflow up, and the two one-line suggestions to make to the host.
 
 ## Step 6 - Hand off to linkml-author
 
@@ -144,7 +146,7 @@ linkml-author's first run replaces the dummy with the host's model, from the cod
 
 - which Step 0 values were **guessed** rather than found (`SCHEMA_ID` above all, then `LICENSE_ID` and `DOCS_URL`; every generated IRI starts with the first, so it needs sign-off);
 - whether Step 4's gate ran and passed;
-- which optional pieces (README aside, `llms.txt`, Step 5 workflow) were added, appended to, or left alone because they already existed;
+- which optional pieces (README aside, `llms.txt`, Step 5 workflows) were added, appended to, or left alone because they already existed;
 - whether `.linkml/` is **git-tracked or gitignored**, and which files it already held that the sidecar was installed around;
 - whether the **`linkml_schema` doorway** was created and, if not, the one command that makes it;
 - the pin (`_commit: v0.5.0`), and that `just update` (in `.linkml/`, or at the root) moves the project to the template's newest tag with `--trust`, which nothing checks, while this skill's `--update` moves it to a later pin with both versions checked. Either runs on the person's request only, on a clean tree; the diff is read, and `uv.lock` and `.copier-answers.yml` are committed with it;
@@ -154,5 +156,5 @@ linkml-author's first run replaces the dummy with the host's model, from the cod
 - with `--adopt`:
   - that the schema was not moved, linked or changed, and `config.public.mk` names its folder;
   - that no example data exists yet;
-  - that the workflow's `paths:` need the schema's folder;
+  - that `linkml-sidecar.yaml`'s `paths:` need the schema's folder;
 - beside a `.lokf/` bundle, that nothing was written there, and that ktl-librarian adapts the schema into the bundle's vocabulary once it is published.

@@ -1,0 +1,3 @@
+[codespell]
+# in-toto names its files .intoto.jsonl.
+ignore-words-list = intoto

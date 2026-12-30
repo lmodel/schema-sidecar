@@ -2,7 +2,7 @@
 # Repository-contract checks for the linkml-sidecar distribution repository.
 # Separate from the Markdown and link checks (validate.yml runs those as their
 # own jobs) so failures are easy to diagnose. The behavioural tests of the
-# scaffold, the preflight and the workflow are under tests/ and run with
+# scaffold, the preflight and the workflows are under tests/ and run with
 # pytest (tests/conftest.py says how). This script asserts facts about this
 # repository's own files: the skills' shape, the links, the budgets, the one
 # template pin and every mention of it, the action pins, the prerequisites
@@ -218,11 +218,11 @@ fi
 # The knowledge-*.yaml workflows are ktl-sidecar's copies, which knowledge-sync
 # keeps at the pinned KTL release, so they carry that release's pins and are
 # left out of the comparison.
-# The Forgejo template names each action by its full address, so the host
-# part is dropped before the comparison; an action only it uses, such as
+# A Forgejo template names each action by its full address, so the host part
+# is dropped before the comparison; an action only a template uses, such as
 # git-pages, has nothing to compare with.
 shared_drift=0
-for template in "$templates/github/linkml-sidecar.yaml" "$templates/forgejo/linkml-sidecar.yaml"; do
+for template in "$templates"/github/*.yaml "$templates"/forgejo/*.yaml; do
   while IFS= read -r action; do
     own="$(grep -rhoE --exclude='knowledge-*.yaml' "uses:\s*$action@[^ ]+" .github/workflows/ | sed 's/.*@//' | sort -u || true)"
     theirs="$(grep -hoE "uses:\s*(https://[^/ ]+/)?$action@[^ ]+" "$template" | sed 's/.*@//' | sort -u || true)"

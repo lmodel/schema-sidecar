@@ -1,12 +1,44 @@
 # ---- linkml-sidecar: the merged schema (kept across `just update`) ----
 # One YAML file with every import folded in and the schema's own shape kept:
 # the file a release attaches and an importer vendors, a KTL bundle among
-# them (linkml-author's references/publishing.md). gen-linkml writes JSON
-# unless told otherwise, and copies each class's slots into it as attributes
-# unless --no-materialize-attributes is given.
+# them (linkml-author's references/publishing.md). gen-linkml --mergeimports
+# alone loses what a module says once for all its elements: the prefix their
+# IRIs start with, the settings their patterns use, and its CURIE maps. So
+# each IRI is written out first, and the settings and maps are carried over.
+_merge_imports := '''
+  import sys
+  from pathlib import Path
 
-# Write project/linkml/<PROJ_SLUG>.yaml, the schema with its imports merged in
+  from linkml.generators.linkmlgen import LinkmlGenerator
+  from linkml_runtime.utils.formatutils import camelcase, underscore
+
+  source, target = sys.argv[1], Path(sys.argv[2])
+  generator = LinkmlGenerator(source, format="yaml", mergeimports=False)
+  view = generator.schemaview
+  schema = view.schema
+  for module in view.all_schema():
+      for name, setting in module.settings.items():
+          if schema.settings.setdefault(name, setting).setting_value != setting.setting_value:
+              sys.exit(f"{source}: the module {module.name} gives the setting {name!r} another value than the schema or an earlier module, and one file holds one; rename it")
+      for key in ("default_curi_maps", "emit_prefixes"):
+          schema[key] += [entry for entry in module[key] if entry not in schema[key]]
+      prefix = str(module.default_prefix)
+      if prefix == schema.default_prefix:
+          continue
+      prefix += "" if ":/" in prefix else ":"
+      for cls in module.classes.values():
+          cls.class_uri = cls.class_uri or prefix + camelcase(cls.name)
+      for slot in [*module.slots.values(), *(slot for cls in module.classes.values() for slot in cls.attributes.values())]:
+          slot.slot_uri = slot.slot_uri or prefix + underscore(slot.name)
+      for enum in module.enums.values():
+          enum.enum_uri = enum.enum_uri or prefix + camelcase(enum.name)
+  view.merge_imports()
+  target.parent.mkdir(parents=True, exist_ok=True)
+  generator.serialize(output=str(target))
+  print(f"wrote {target}")
+'''
+
+# Write the schema with its imports merged in, to project/linkml/ or to the file named
 [group('model development')]
-merged:
-    mkdir -p {{dest}}/linkml
-    uv run gen-linkml --mergeimports --no-materialize-attributes --format yaml -o {{dest}}/linkml/{{schema_name}}.yaml {{source_schema_path}}
+merged file=(dest / "linkml" / schema_name + ".yaml"):
+    @uv run python -c {{quote(_merge_imports)}} {{source_schema_path}} {{quote(file)}}

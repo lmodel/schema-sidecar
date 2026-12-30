@@ -12,6 +12,7 @@ OLD = "68559e99cc807c1eb7e9238fd43a15bba460eec2"
 NEW = "1db35dd8eee11c5894872e0b383ae6c406cf738d"
 GITHUB = "skills/linkml-sidecar/templates/github/linkml-sidecar.yaml"
 FORGEJO = "skills/linkml-sidecar/templates/forgejo/linkml-sidecar.yaml"
+RELEASE = "skills/linkml-sidecar/templates/github/linkml-release.yaml"
 
 
 def tree(tmp_path: Path, own: str) -> Path:
@@ -26,6 +27,7 @@ def tree(tmp_path: Path, own: str) -> Path:
         (GITHUB, f"      - uses: astral-sh/setup-uv@{OLD} # v10.3.3\n"
                  f"      - uses: actions/checkout@{'a' * 40} # v7.0.1\n"),
         (FORGEJO, f"      - uses: https://github.com/astral-sh/setup-uv@{OLD} # v10.3.3\n"),
+        (RELEASE, f"        uses: astral-sh/setup-uv@{OLD} # v10.3.3\n"),
     ):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(text, encoding="utf-8")
@@ -37,7 +39,7 @@ def run(root: Path) -> subprocess.CompletedProcess[str]:
                           capture_output=True, text=True, check=False)
 
 
-def test_a_bump_is_copied_into_both_templates(tmp_path: Path) -> None:
+def test_a_bump_is_copied_into_every_template(tmp_path: Path) -> None:
     root = tree(tmp_path, f"      - uses: astral-sh/setup-uv@{NEW} # v10.4.0\n")
     result = run(root)
     assert result.returncode == 0, result.stderr
@@ -45,6 +47,7 @@ def test_a_bump_is_copied_into_both_templates(tmp_path: Path) -> None:
         f"      - uses: astral-sh/setup-uv@{NEW} # v10.4.0\n"
         f"      - uses: actions/checkout@{'a' * 40} # v7.0.1\n")
     assert (root / FORGEJO).read_text() == f"      - uses: https://github.com/astral-sh/setup-uv@{NEW} # v10.4.0\n"
+    assert (root / RELEASE).read_text() == f"        uses: astral-sh/setup-uv@{NEW} # v10.4.0\n"
     assert run(root).stdout.startswith("copy-template-pins: the templates already carry")
 
 

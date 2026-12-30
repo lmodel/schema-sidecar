@@ -1,11 +1,12 @@
-"""Two lists in the scaffold that git history must agree with.
+"""Three lists in the scaffold that git history must agree with.
 
-EARLIER_PREFLIGHTS names every copy of the preflight the skill wrote before
-the current one, so that --repair replaces a copy an earlier release laid and
-refuses an edit. KNOWN_TAGS names the template pins earlier releases used, so
-that --update can check the version a project records. Both are read here
-from the repository's own history: a change to the preflight, or a new pin,
-fails these tests until the list has the entry it replaced.
+EARLIER_PREFLIGHTS and EARLIER_MERGED name every copy of the preflight and
+of the merged recipe the skill wrote before the current one, so that --repair
+replaces a copy an earlier release laid and no edit. KNOWN_TAGS names the
+template pins earlier releases used, so that --update can check the version a
+project records. All three are read here from the repository's own history: a
+change to the preflight or the recipe, or a new pin, fails these tests until
+the list has the entry it replaced.
 
 They need the whole history. A shallow clone skips them, and fails them where
 CI is set, since a workflow that fetched too little would otherwise pass.
@@ -20,7 +21,7 @@ import subprocess
 
 import pytest
 
-from conftest import PREFLIGHT, REPO, SCAFFOLD, bash, load_scaffold_module, make_host, run, scaffold
+from conftest import MERGED_RECIPE, PREFLIGHT, REPO, SCAFFOLD, bash, load_scaffold_module, make_host, read, run, scaffold
 
 PREFLIGHT_PATH = PREFLIGHT.relative_to(REPO).as_posix()
 DRIVER_PATH = SCAFFOLD.relative_to(REPO).as_posix()
@@ -49,6 +50,14 @@ def test_every_earlier_copy_of_the_preflight_is_listed():
     assert current not in mod.EARLIER_PREFLIGHTS, "the current preflight is listed as an earlier copy"
     assert all(re.fullmatch(r"[0-9a-f]{64}", entry) for entry in mod.EARLIER_PREFLIGHTS)
     assert mod.text_hash(b"a\r\nb\r\n") == hashlib.sha256(b"a\nb\n").hexdigest()
+
+
+def test_every_earlier_merged_recipe_is_listed():
+    mod = load_scaffold_module()
+    current = read(MERGED_RECIPE)
+    missing = {blob.decode("utf-8") for blob in history(MERGED_RECIPE.relative_to(REPO).as_posix())} - {current, *mod.EARLIER_MERGED}
+    assert not missing, "add to EARLIER_MERGED in linkml-scaffold.py the recipe this change replaces:\n" + "\n".join(sorted(missing))
+    assert current not in mod.EARLIER_MERGED, "the current recipe is listed as an earlier one"
 
 
 def test_every_earlier_pin_is_a_known_tag():

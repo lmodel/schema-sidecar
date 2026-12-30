@@ -42,6 +42,9 @@ SCAFFOLD_PY = SIDECAR / "scripts" / "linkml-scaffold.py"
 PREFLIGHT = TEMPLATES / "scripts" / "linkml-preflight.sh"
 WORKFLOW = TEMPLATES / "github" / "linkml-sidecar.yaml"
 FORGEJO_WORKFLOW = TEMPLATES / "forgejo" / "linkml-sidecar.yaml"
+RELEASE_WORKFLOW = TEMPLATES / "github" / "linkml-release.yaml"
+FORGEJO_RELEASE_WORKFLOW = TEMPLATES / "forgejo" / "linkml-release.yaml"
+MERGED_RECIPE = TEMPLATES / "project.justfile.merged"
 FAKE_COPIER = TESTS / "fake_copier.py"
 # The oldest Python the package, the scaffold and the preflight ask for.
 OLDEST_PYTHON = re.search(r'^requires-python = ">=(3\.\d+)"$', (REPO / "pyproject.toml").read_text(encoding="utf-8"), re.M)[1]

@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- **A second Step 5 workflow, `linkml-release.yaml`, attaches the schema to a release as one file with every import folded in, on GitHub and on Forgejo.** A person starts it for a tag, or the repository variable `LINKML_RELEASE_ENABLED` has it run on every published release.
+- **`just merged` takes the name of the file to write.**
+- **`--check` names a `merged` recipe an earlier release wrote, and `--repair project.justfile` and `--update` replace it, in a sidecar and at the root.**
+
+### Fixed
+
+- **`just merged` keeps the IRI of every imported element, and each module's settings and CURIE maps, which `gen-linkml --mergeimports` drops.** Run `--repair project.justfile` in a project that has the earlier recipe.
+
 ## [0.8.0] - 2026-12-28
 
 ### Added

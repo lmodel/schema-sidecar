@@ -63,9 +63,16 @@ The commands above install for your user, which keeps the instructions an agent 
 
 Both skills are released together under one tag, so pin them to the same one. Append it to the skill name (`linkml-author@v0.1.1`) or pass `--pin v0.1.1`. From PyPI, the package version is the tag without its `v`: `uvx schema-sidecar@X.Y.Z skills install ...` for `vX.Y.Z`. The [changelog](../CHANGELOG.md) says what each release changed.
 
-## Turn on the workflow
+## Turn on the workflows
 
-The workflow the sidecar installs checks the schema on every pull request that touches `.linkml/`. It publishes the documentation site only once the repository variable `LINKML_DOCS_ENABLED` is set to `true` (on GitHub: Settings, Secrets and variables, Actions, Variables). On Forgejo and Codeberg the sidecar installs a Forgejo workflow instead, and [automation.md](../skills/linkml-sidecar/references/automation.md#forgejo-and-codeberg) says how to set it up.
+linkml-sidecar can install two workflows. A repository variable turns on the part of each that publishes by itself (on GitHub: Settings, Secrets and variables, Actions, Variables).
+
+| Workflow | What it does | What the variable adds |
+| --- | --- | --- |
+| `linkml-sidecar.yaml` | checks a sidecar's schema on every pull request that touches `.linkml/` | `LINKML_DOCS_ENABLED`, set to `true`: the documentation site is published |
+| `linkml-release.yaml` | attaches the schema to a release you name, as one file with every import folded in | `LINKML_RELEASE_ENABLED`, set to `true`: it runs on every release you publish |
+
+Both have a version for Forgejo and Codeberg. [automation.md](../skills/linkml-sidecar/references/automation.md) says how to set each one up.
 
 ## Run the scripts without an agent
 

@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import FACTS, FAKE_COPIER, SCAFFOLD, TEMPLATES, Git, bash, have, load_scaffold_module, make_host, matches, pin, read, run, scaffold, template_src, tree, write
+from conftest import FACTS, FAKE_COPIER, MERGED_RECIPE, SCAFFOLD, TEMPLATES, Git, bash, have, load_scaffold_module, make_host, matches, pin, read, run, scaffold, template_src, tree, write
 
 # The template version before the pin, and the commit its tag names.
 OLD = {"LINKML_TEMPLATE_REF": "v0.4.2", "LINKML_TEMPLATE_SHA": "b016213464c2b5a5143fec905872f97fa5aadbe5"}
@@ -218,7 +218,80 @@ def test_repair_writes_a_missing_preflight_in_a_sidecar_and_at_the_root(tmp_path
     assert result.rc == 3 and not (nothing / ".linkml").exists(), result.out
 
 
+# ---- --repair of the merged recipe -----------------------------------------
+
+
+def earlier_recipe():
+    """The recipe the last release before this one wrote, as it stands in a project named demo."""
+    return load_scaffold_module().EARLIER_MERGED[-1].replace("<PROJ_SLUG>", "demo")
+
+
+@pytest.mark.parametrize("code", [True, False], ids=["sidecar", "root"])
+def test_repair_puts_the_merged_recipe_in_the_place_of_an_earlier_one(tmp_path, code):
+    host = make_host(tmp_path, code=code)
+    assert scaffold(host)
+    justfile = (host / ".linkml" if code else host) / "project.justfile"
+    ours = read(justfile) + "\n# The project's own.\nmine:\n    @echo mine\n"
+    write(justfile, ours.replace(read(MERGED_RECIPE), earlier_recipe()))
+    assert read(justfile) != ours
+    result = check(host)
+    assert matches(result.out, r"^handoff: recipes: the merged recipe of project\.justfile is one an earlier release of this skill wrote$"), result.out
+    assert matches(result.out, r"^next: linkml-scaffold\.sh --repair project\.justfile$"), result.out
+    result = bash(SCAFFOLD, "--host", str(host), "--repair", "project.justfile", env=QUIET)
+    assert result and read(justfile) == ours, result.out
+    result = check(host)
+    assert matches(result.out, r"^scaffold: nothing to do") and "recipes:" not in result.out, result.out
+
+
+@pytest.mark.parametrize("code", [True, False], ids=["sidecar", "root"])
+def test_repair_adds_a_missing_merged_recipe(tmp_path, code):
+    host = make_host(tmp_path, code=code)
+    assert scaffold(host)
+    justfile = (host / ".linkml" if code else host) / "project.justfile"
+    ours = read(justfile)
+    write(justfile, ours.replace("\n" + read(MERGED_RECIPE), ""))
+    assert matches(check(host).out, r"^handoff: recipes: project\.justfile lacks the merged recipe$")
+    result = bash(SCAFFOLD, "--host", str(host), "--repair", "project.justfile", env=QUIET)
+    assert result and read(justfile) == ours, result.out
+
+
+def test_a_root_project_whose_justfile_is_not_the_templates_gets_no_recipe(tmp_path):
+    """just stops at every recipe when one reads a name nothing sets, so a recipe that does not fit would break the project."""
+    host = make_host(tmp_path, code=False)
+    assert scaffold(host)
+    write(host / "justfile", read(host / "justfile").replace('dest := "project"\n', ""))
+    write(host / "project.justfile", "# The project's own recipes.\n")
+    before = tree(host)
+    result = check(host)
+    assert result and "recipes:" not in result.out and "--repair project.justfile" not in result.out, result.out
+    result = bash(SCAFFOLD, "--host", str(host), "--repair", "project.justfile", env=QUIET)
+    assert result.rc == 3 and "is not the template's" in result.out and tree(host) == before, result.out
+
+
+@pytest.mark.parametrize("theirs", ["an edit", "merged file:\n    @echo mine\n"], ids=["edited", "own"])
+def test_a_merged_recipe_this_skill_did_not_write_is_left_alone(tmp_path, theirs):
+    host = sidecar(tmp_path)
+    justfile = host / ".linkml" / "project.justfile"
+    recipe = read(MERGED_RECIPE)
+    write(justfile, read(justfile).replace(recipe, recipe.replace("wrote {target}", "{target}") if theirs == "an edit" else theirs))
+    before = tree(host)
+    result = check(host)
+    assert matches(result.out, r"^handoff: recipes: the merged recipe is neither this skill's nor one an earlier release wrote") and not matches(result.out, r"^next: "), result.out
+    result = bash(SCAFFOLD, "--host", str(host), "--repair", "project.justfile", env=QUIET)
+    assert result and "so it is left alone" in result.out and tree(host) == before, result.out
+
+
 # ---- --update --------------------------------------------------------------
+
+
+def test_update_brings_the_merged_recipe_up_to_date(tmp_path):
+    host = sidecar(tmp_path, old=True)
+    justfile = host / ".linkml" / "project.justfile"
+    ours = read(justfile)
+    write(justfile, ours.replace(read(MERGED_RECIPE), earlier_recipe()))
+    commit(host, "an earlier release's recipe")
+    result = update(host)
+    assert result and read(justfile) == ours, result.out
 
 
 def test_update_moves_a_committed_sidecar_to_the_pin(tmp_path):

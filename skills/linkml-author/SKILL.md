@@ -107,7 +107,7 @@ These settle the questions an author meets most, each stated once:
 - **Rename** by adding the new element, marking the old one deprecated with its replacement, and removing the old one in a later release.
 - **Split** a growing schema into modules under the same folder, imported by the main file (`imports: [./module]`), without redeclaring an imported element; a core and topic modules under an umbrella is the shape importers can take a slice of ([references/schema-design.md](references/schema-design.md)).
 - **Refactor** only on offer and on a yes: fold a single-class slot into its attribute, split or merge modules, pin the IRIs; a rename goes the deprecation route above.
-- **Publish** a release: the tag, the merged file beside the modules (`just merged` in a project linkml-sidecar made), their addresses and the asset ([references/publishing.md](references/publishing.md)); the hand-off names the address importers use.
+- **Publish** a release: the tag, the merged file beside the modules (`just merged` in a project linkml-sidecar made), their addresses, and the asset, which linkml-sidecar's `linkml-release.yaml` attaches ([references/publishing.md](references/publishing.md)); the hand-off names the address importers use.
 - **Update the template** only when the person asks. In a project linkml-sidecar made, that skill's `--update` moves it to the skill's pin, with both versions checked; `just update` moves any project to the template's newest tag, which nothing checks. Either way: a clean tree, read the diff, run the gate, then commit `uv.lock` and `.copier-answers.yml` with it.
 
 ## Beside a KTL bundle
