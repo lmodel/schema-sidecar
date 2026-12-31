@@ -23,8 +23,7 @@ sources:
     excerpt: "`linkml-lint` does not take an importmap: on 1.12.2 it asked the prefix's address for such an import, and failed without a network."
 generated:
   by: process:ktl-librarian
-  at: "2026-12-29T23:38:15Z"
-  revision: "5870c8b632f34b38c874468d27cd2cd0261cb905"
+  at: "2026-12-31T13:30:23Z"
 status: draft
 verified:
   - by: process:ktl-librarian
@@ -40,7 +39,7 @@ verified:
 - LinkML leaves distribution open. Its documentation says a release that keeps relative imports must keep every module at the same relative path, and that `--mergeimports` folds the closure into one file before distribution. A schema reaches an importer as a copy in the importer's repository, as the data files of a Python package, or through a persistent identifier that serves the file.
 - Serve two addresses under the schema's `id`. The first is every source file at `schema/<module>.yaml`, at the same relative paths as in the repository. The second is one merged file with no imports. `gen-linkml --mergeimports` writes that file and `gen-project` does not. In a project linkml-sidecar made, `just merged` writes it as `project/linkml/<name>.yaml`.
 - On LinkML 1.12.1 a module imported by URL or CURIE resolves its own relative imports from its own address, so a modular root imports over HTTP when every module is served at the same relative path. The merged file serves an offline build, a checksum pin and a direct load, because `SchemaView(url)` appends nothing. A tag in the path pins a release.
-- A tagged release attaches the schema, as gist's workflow does. The sidecar's own workflow attaches nothing yet, so attach the file `just merged` writes.
+- A tagged release attaches the schema. linkml-sidecar's `linkml-release.yaml` does this for a sidecar or a project at the root, attaching the merged file as `<name>.linkml.yaml` beside its SHA-256 checksum; gist attaches a second file from a workflow of its own.
 - An importer vendors a copy pinned to a tag and upgrades on purpose, or imports by the persistent identifier; never by a raw code-host URL.
 - An importmap bridges import strings and file locations. An import resolves through the importmap first, then as a URL, then as a CURIE, else relative to the importing file, with `.yaml` appended in every case. A key is a CURIE, an IRI or a namespace; a value omits `.yaml` and resolves against the directory of the schema the tool was given, nested imports included.
 - Each generator takes `--importmap`; `gen-project` takes it as `importmap` in a generator's `generator_args` in `generators.yaml`. `linkml-validate` takes none yet, and `linkml-lint` does not take one either.[^publishing-lint-importmap] Keep a vendored schema outside the schema's own folder, because the template's `just lint` reads every YAML file below that folder.

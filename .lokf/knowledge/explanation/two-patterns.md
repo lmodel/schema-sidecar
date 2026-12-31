@@ -25,8 +25,7 @@ sources:
   - resource: skills/linkml-sidecar/references/template-assumptions.md
 generated:
   by: process:ktl-librarian
-  at: "2026-12-29T23:38:15Z"
-  revision: "5870c8b632f34b38c874468d27cd2cd0261cb905"
+  at: "2026-12-31T13:30:23Z"
 status: draft
 verified:
   - by: process:ktl-librarian
@@ -38,7 +37,7 @@ verified:
 What a repository already holds decides where its LinkML project goes. There are four cases:
 
 - An empty repository, or an empty folder with no git yet, gets the project at its root, with the schema in `src/<slug>/schema/` and the template's own README, docs, license and workflows. The repository is the schema project.
-- A codebase whose maintainers do not want a schema project in their root folder gets the sidecar, around a small dummy schema that linkml-author replaces. The sidecar is one hidden folder, one visible doorway (`linkml_schema`), one workflow, and a README inside that says how to remove it. Nothing in the host's build depends on it.
+- A codebase whose maintainers do not want a schema project in their root folder gets the sidecar, around a small dummy schema that linkml-author replaces. The sidecar is one hidden folder, one visible doorway (`linkml_schema`), two workflows, and a README inside that says how to remove it. Nothing in the host's build depends on it.
 - A repository that holds a LinkML schema but no project gets the sidecar around that schema (`--adopt`), and the schema is neither moved nor changed. Lint, the generators, the docs and the tests read the schema where it is.
 - A repository that already is a schema project, such as [lmodel/gist](https://github.com/lmodel/gist), needs no installer. linkml-author works there as it is.
 

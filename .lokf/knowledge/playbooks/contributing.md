@@ -31,8 +31,7 @@ sources:
   - resource: scripts/copy-template-pins.py
 generated:
   by: process:ktl-librarian
-  at: "2026-12-29T23:38:15Z"
-  revision: "5870c8b632f34b38c874468d27cd2cd0261cb905"
+  at: "2026-12-31T13:30:23Z"
 status: draft
 verified:
   - by: process:ktl-librarian
@@ -82,15 +81,15 @@ The pull request template's checklist is the short form of this list.
 
 The contract holds every mention to the one pin.
 
-## Changing the preflight
+## Changing the preflight or the merged recipe
 
-Add the hash of the copy the change replaces to `EARLIER_PREFLIGHTS` in `linkml-scaffold.py`, so `--repair` replaces that copy in a host. `tests/test_history.py` names a missing entry.
+Add the hash of the copy the change replaces to `EARLIER_PREFLIGHTS`, or the text of a changed `merged` recipe to `EARLIER_MERGED`, in `linkml-scaffold.py`, so `--repair` replaces that copy in a host. `tests/test_history.py` names a missing entry.
 
 ## Changing a workflow template
 
 - A file under `templates/github/` or `templates/forgejo/` names every action by commit SHA, with its version in a comment.
 - Dependabot does not reach either folder. Run `python3 scripts/copy-template-pins.py` on its weekly pull request and commit the result. The contract fails until the pins agree.
-- `actionlint` cannot read the Forgejo template, which names Codeberg's runner label and each action by its full address, so `tests/test_forgejo_workflow.py` holds its shape. Run a change to it once with `forgejo-runner exec --image ghcr.io/catthehacker/ubuntu:act-latest`, Codeberg's default image.
+- `actionlint` cannot read a Forgejo template, which names Codeberg's runner label and each action by its full address, so `tests/test_forgejo_workflow.py` and `tests/test_release_workflow.py` hold their shape. Run a change to one once with `forgejo-runner exec --image ghcr.io/catthehacker/ubuntu:act-latest`, Codeberg's default image; `linkml-release.yaml` needs a Forgejo server to upload to.
 
 ## Editing scope
 

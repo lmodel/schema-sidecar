@@ -26,12 +26,13 @@ sources:
   - resource: scripts/copy-template-pins.py
 generated:
   by: process:ktl-librarian
-  at: "2026-12-29T23:38:15Z"
-  revision: "a3c54382abe912890ef30b38cc43f774e16283fb"
+  at: "2026-12-31T13:30:23Z"
 status: draft
 verified:
   - by: process:ktl-librarian
     at: "2026-12-30T00:07:15Z"
+relatedTo:
+  - https://w3id.org/lmodel/schema-sidecar/knowledge/services/linkml-release-workflow
 ---
 
 # Overview
@@ -50,7 +51,7 @@ With `--adopt`, the schema sits outside `.linkml/`, so Step 5 adds its folder (`
 
 ## Pins
 
-Every `uses:` names a commit, with the version in a trailing comment. Dependabot reaches this repository's own workflows only, so the contract fails until a bump is copied into both templates too, which `scripts/copy-template-pins.py` does.
+Every `uses:` names a commit, with the version in a trailing comment. Dependabot reaches this repository's own workflows only, so the contract fails until a bump is copied into every workflow template too, which `scripts/copy-template-pins.py` does.
 
 ## Forgejo and Codeberg
 

@@ -18,7 +18,7 @@ generated:
 status: draft
 verified:
   - by: process:ktl-librarian
-    at: "2026-10-22T15:14:26Z"
+    at: "2026-12-31T13:30:23Z"
 relatedTo:
   - https://w3id.org/lmodel/schema-sidecar/knowledge/glossary/domain-vocabulary
   - https://w3id.org/lmodel/schema-sidecar/knowledge/explanation/beside-a-ktl-bundle

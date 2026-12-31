@@ -20,8 +20,7 @@ sources:
   - resource: scripts/copy-template-pins.py
 generated:
   by: process:ktl-librarian
-  at: "2026-12-29T23:38:15Z"
-  revision: "a4b94d91792f3adbbaf9c0e62ff62b164903ddd7"
+  at: "2026-12-31T13:30:23Z"
 status: draft
 verified:
   - by: process:ktl-librarian
@@ -45,7 +44,7 @@ verified:
 11. `CHANGELOG.md` never carries two headings for one released version;
 12. no tracked file holds a character a reader cannot see.
 
-Check 9 leaves the `knowledge-*.yaml` workflows out of the shared-pin comparison, because they are ktl-sidecar's copies and carry the pinned KTL release's pins. The Forgejo template names each action by its full address, so check 9 drops the host part before it compares. Dependabot opens one weekly pull request for every action bump, and it fails check 9 until `scripts/copy-template-pins.py` has copied the new commits into both templates on its branch.
+Check 9 leaves the `knowledge-*.yaml` workflows out of the shared-pin comparison, because they are ktl-sidecar's copies and carry the pinned KTL release's pins. The Forgejo template names each action by its full address, so check 9 drops the host part before it compares. Dependabot opens one weekly pull request for every action bump, and it fails check 9 until `scripts/copy-template-pins.py` has copied the new commits into every workflow template on its branch.
 
 ## The workflow
 

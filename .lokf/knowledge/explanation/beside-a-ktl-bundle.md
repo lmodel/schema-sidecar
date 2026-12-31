@@ -26,7 +26,7 @@ sources:
   - resource: skills/linkml-sidecar/references/layouts.md
 generated:
   by: process:ktl-librarian
-  at: "2026-11-13T22:30:17Z"
+  at: "2026-12-31T13:30:23Z"
 status: draft
 verified:
   - by: process:ktl-librarian
@@ -37,7 +37,7 @@ verified:
 
 A [Knowledge Trust Ladder (KTL)](https://w3id.org/ktl/) bundle, `.lokf/`, belongs to KTL, which maintains it. Neither skill writes there, and the project is the same with or without a bundle: its schema imports nothing from `.lokf/`.
 
-The skills take a schema as far as a published release: a tag, and the merged file that `just merged` writes in a project linkml-sidecar made. A bundle takes the schema once it is published. Its domain vocabulary may draw on several published schemas, from this repository or any other, or on none, and ktl-librarian builds it with `lokf adapt`.
+The skills take a schema as far as a published release: a tag, with the schema attached to it as one file by `linkml-release.yaml`. A bundle takes the schema once it is published, as that attached file. Its domain vocabulary may draw on several published schemas, from this repository or any other, or on none, and ktl-librarian builds it with `lokf adapt`.
 
 ## What linkml-author does beside a bundle
 

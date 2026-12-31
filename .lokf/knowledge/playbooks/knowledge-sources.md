@@ -27,7 +27,7 @@ sources:
   - resource: website
 generated:
   by: process:ktl-librarian
-  at: "2026-12-29T23:38:15Z"
+  at: "2026-12-31T13:30:23Z"
 status: draft
 verified:
   - by: process:ktl-librarian
@@ -47,6 +47,8 @@ exclusions:
     reason: It configures the Markdown lint of this repository's own files.
   - resource: lychee.toml
     reason: It configures the link check of this repository's own files.
+  - resource: .codespellrc
+    reason: It configures the codespell check of this repository's own files.
   - resource: .github/PULL_REQUEST_TEMPLATE/knowledge-sync.md
     reason: It is a copy of a ktl-sidecar template, which keeps this bundle and not the skills.
 ---

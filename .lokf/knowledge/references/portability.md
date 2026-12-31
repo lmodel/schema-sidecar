@@ -29,8 +29,7 @@ isPartOf:
   - https://w3id.org/lmodel/schema-sidecar/knowledge/playbooks/linkml-sidecar-skill
 generated:
   by: process:ktl-librarian
-  at: "2026-12-29T23:38:15Z"
-  revision: "5870c8b632f34b38c874468d27cd2cd0261cb905"
+  at: "2026-12-31T13:30:23Z"
 status: draft
 ---
 
@@ -48,9 +47,9 @@ Run the preflight first. Before the sidecar exists, run `bash <skill>/templates/
 - WSL2 runs everything. The template's justfile refuses `just clean` until `JUST_TEMPDIR` is set, for example with `export JUST_TEMPDIR=/tmp`. Keep the repository on the Linux file system rather than under `/mnt/c`.
 - Windows with Git for Windows runs everything from its bash. The `ln -s` doorway is lost, and a junction made with `mklink /J linkml_schema .linkml\src\<slug>\schema` takes its place.
 - Windows PowerShell runs uv, copier, just and the generators. The two scripts are bash, so run them through Git for Windows' bash.
-- Codeberg and Forgejo run everything through the Forgejo workflow, and the site is published on Codeberg only.
+- Codeberg and Forgejo run everything through the Forgejo workflows, and the site is published on Codeberg only.
 - GitLab and Gitea run the sidecar, the gate and the docs build. The gate runs as a job of the host's CI.
-- A host with git but no forge runs everything local, including `just update`. The host's own review takes the place of the workflow and pull requests.
+- A host with git but no forge runs everything local, including `just update`. The host's own review takes the place of the workflows and pull requests.
 - A folder that is not a git repository loses `copier update`, and the package version falls back to `0.0.0`. Committing `.linkml/` later makes `just update` work.
 - A machine without git gets nothing, because copier fetches the template with git and the scaffold checks the tag with it.
 - A uv workspace at the root is untested. The preflight warns.

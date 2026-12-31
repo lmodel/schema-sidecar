@@ -1,5 +1,23 @@
 # Change Log
 
+## 2026-12-31
+
+* **Changed**: a release now carries the schema attached by `linkml-release.yaml`, not only the file `just merged` writes by hand; docs/architecture.md says so since 92f5530.
+* **Changed**: `--repair` now also replaces a `merged` recipe an earlier release wrote, not only the preflight; docs/architecture.md says so since 92f5530.
+* **Changed**: the sidecar carries two workflows now, the gate and a release-attachment workflow, not one; docs/architecture.md says so since 92f5530.
+* **Changed**: a sidecar now carries two workflows, the gate and a release-attachment workflow; docs/architecture.md says so since 92f5530.
+* **Changed**: CONTRIBUTING.md now also covers the `merged` recipe's `EARLIER_MERGED` table and `tests/test_release_workflow.py`, added with `linkml-release.yaml` in 92f5530.
+* **Changed**: linkml-sidecar now installs two workflows, the gate and a release-attachment workflow gated by `LINKML_RELEASE_ENABLED`; docs/install.md says so since 92f5530.
+* **Changed**: added `.codespellrc`, new since 92f5530, to the exclusions list; it configures this repository's own spell check, like the markdownlint and lychee configs already excluded.
+* **Changed**: the release asset is now attached by linkml-sidecar's `linkml-release.yaml`, not only produced by hand; skills/linkml-author/SKILL.md says so since 92f5530.
+* **Changed**: Step 5 now installs two workflows, not one, and runs at the root too, skipped only when `.linkml/` is gitignored; skills/linkml-sidecar/SKILL.md says so since 92f5530.
+* **Changed**: pluralized 'workflow' to 'workflows' in the Hosts table; linkml-sidecar now installs two, the gate and `linkml-release.yaml`, since 92f5530.
+* **Changed**: the sidecar's own workflow, `linkml-release.yaml`, now attaches the release asset; it attached nothing when this page last said so. skills/linkml-author/references/publishing.md says so since 92f5530.
+* **Changed**: `--repair project.justfile` now also replaces an earlier release's `merged` recipe, the same way `--repair scripts/linkml-preflight.sh` does for the preflight; skills/linkml-sidecar/SKILL.md says so since 92f5530.
+* **Changed**: `scripts/copy-template-pins.py` now iterates every workflow template, not a hardcoded pair, since `linkml-release.yaml` joined them in 92f5530.
+* **Changed**: check 9 now loops every template under `templates/github/` and `templates/forgejo/`, not two hardcoded paths, since `linkml-release.yaml` joined them in 92f5530.
+* **Added**: linkml-release workflow, from skills/linkml-sidecar/templates/github/linkml-release.yaml and skills/linkml-sidecar/references/automation.md, new in 92f5530.
+
 ## 2026-12-30
 
 * **Changed**: Security policy says that the `release` environment does not require a reviewer's approval, in place of the 2026-12-29 text that said a job waits for one.
