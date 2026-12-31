@@ -113,7 +113,6 @@ linkml-sidecar can install two workflows. A repository variable turns on the par
 
 Both have a version for Forgejo and Codeberg. `skills/linkml-sidecar/references/automation.md` says how to set each one up.
 
-
 ## Run the scripts without an agent
 
 The two scripts of **linkml-sidecar** work without an agent. From the host's root, with this repository cloned beside it:
