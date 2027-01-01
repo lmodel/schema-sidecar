@@ -18,7 +18,7 @@ generated:
 status: draft
 verified:
   - by: process:ktl-librarian
-    at: "2026-10-22T18:19:05Z"
+    at: "2026-12-31T13:30:23Z"
 isPartOf:
   - https://w3id.org/lmodel/schema-sidecar/knowledge/glossary/sidecar
 references:

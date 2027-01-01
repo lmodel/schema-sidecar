@@ -3,7 +3,7 @@ type: GlossaryTerm
 id: https://w3id.org/lmodel/schema-sidecar/knowledge/glossary/sidecar
 title: Sidecar
 description: A hidden folder, .linkml/, that holds a complete schema project beside a host's own code, around a dummy schema or a schema the host already holds, with nothing in the host's build depending on it.
-definition: A hidden .linkml/ folder holding a complete, pinned linkml-project-copier project inside a host repository, with one visible doorway, one workflow and a README that says how to remove it, and nothing in the host's build depending on it.
+definition: A hidden .linkml/ folder holding a complete, pinned linkml-project-copier project inside a host repository, with one visible doorway, two workflows and a README that says how to remove it, and nothing in the host's build depending on it.
 resource: docs/architecture.md
 tags:
   - sidecar
@@ -15,8 +15,7 @@ sources:
   - resource: skills/linkml-sidecar/SKILL.md
 generated:
   by: process:ktl-librarian
-  at: "2026-12-29T23:38:15Z"
-  revision: "5870c8b632f34b38c874468d27cd2cd0261cb905"
+  at: "2026-12-31T13:30:23Z"
 status: draft
 verified:
   - by: process:ktl-librarian
@@ -29,7 +28,7 @@ A **sidecar** is one hidden folder, `.linkml/`, beside the host's code. It holds
 
 One visible doorway, `linkml_schema`, links to the schema's folder for file managers that hide dot-folders. An adopted schema gets no doorway, because it is already visible in place.
 
-One workflow checks the schema on every pull request that touches it. Nothing in the host's build depends on any of it, and the README inside says how to remove it.
+Two workflows run against it: one checks the schema on every pull request that touches it, and another attaches it to a release as one file. Nothing in the host's build depends on any of it, and the README inside says how to remove it.
 
 The schema is the source: everything the generators write is build output.
 

@@ -29,8 +29,7 @@ references:
   - https://w3id.org/lmodel/schema-sidecar/knowledge/services/linkml-scaffold
 generated:
   by: process:ktl-librarian
-  at: "2026-12-29T23:38:15Z"
-  revision: "5870c8b632f34b38c874468d27cd2cd0261cb905"
+  at: "2026-12-31T13:30:23Z"
 status: draft
 ---
 
@@ -40,7 +39,7 @@ The template owns most of `.linkml/`: the justfile, `pyproject.toml`, `mkdocs.ym
 
 The host owns the schema, its tests and example data, the sidecar's README, license and docs pages, and `generators.yaml`.
 
-The skill owns the preflight it installed, and the doorway and `merged` recipes it appended to `project.justfile`. Its `--repair` restores one that is missing, and replaces a preflight an earlier release wrote.
+The skill owns the preflight it installed, and the doorway and `merged` recipes it appended to `project.justfile`. Its `--repair` restores one that is missing, and replaces a preflight or a `merged` recipe an earlier release wrote.
 
 The template and the host share three things: `project.justfile`, `config.public.mk`, and the `site_url` and `repo_url` lines of `mkdocs.yml`. The host edits them, and `copier update` merges its own changes.
 

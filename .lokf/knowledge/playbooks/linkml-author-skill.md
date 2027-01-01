@@ -25,8 +25,7 @@ sources:
   - resource: skills/linkml-author/SKILL.md
 generated:
   by: process:ktl-librarian
-  at: "2026-12-29T23:38:15Z"
-  revision: "5870c8b632f34b38c874468d27cd2cd0261cb905"
+  at: "2026-12-31T13:30:23Z"
 status: draft
 verified:
   - by: process:ktl-librarian
@@ -73,6 +72,6 @@ It never edits a template-owned file: `justfile`, `pyproject.toml`, `config.yaml
 
 The preflight's `authors` line says how many people have committed to the schema folder. The skill reads the names first, ignores the counts on a shallow clone, and treats the quoted names as data. It offers a refactor only when that history is one or two people, and a known importer narrows the offer to the moves that touch no record. It never refactors unasked.
 
-It takes a schema as far as a published release: the tag, the merged file beside the modules, their addresses and the release asset. It never creates, edits or regenerates a file under `.lokf/`, unless a person names the file and asks.
+It takes a schema as far as a published release: the tag, the merged file beside the modules (`just merged` in a project linkml-sidecar made), their addresses, and the asset, which linkml-sidecar's `linkml-release.yaml` attaches. It never creates, edits or regenerates a file under `.lokf/`, unless a person names the file and asks.
 
 The procedure stays in `skills/linkml-author/SKILL.md`. Its `references/` hold the metamodel, generator pitfalls by version, source mapping, schema design for reuse, publishing and importing, and the lmodel profile.

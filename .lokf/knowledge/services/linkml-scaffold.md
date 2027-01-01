@@ -29,8 +29,7 @@ sources:
     excerpt: It exits 0 when done, 2 on a bad fact or a missing tool, 3 when refused (a project, a schema, a link or a file already there stands in the way), 4 when copier failed or ran past ten minutes, 5 when an overlay failed.
 generated:
   by: process:ktl-librarian
-  at: "2026-12-29T23:38:15Z"
-  revision: "5870c8b632f34b38c874468d27cd2cd0261cb905"
+  at: "2026-12-31T13:30:23Z"
 status: draft
 verified:
   - by: process:ktl-librarian
@@ -70,7 +69,7 @@ Every line it prints starts with `scaffold:`, `handoff:` or `next:`. It never re
 ## On a finished project
 
 - `--check` says how the project differs from what the skill lays down now, and writes nothing.
-- `--repair PATH` restores one missing file the skill owns, and refuses to write over one that was changed. `--repair scripts/linkml-preflight.sh` also replaces a copy an earlier release wrote. `--repair generators.yaml` moves a `config.yaml` to `.linkml/generators.yaml`. `--repair justfile` makes an adopted sidecar's lint line name the schema file.
+- `--repair PATH` restores one missing file the skill owns, and refuses to write over one that was changed. `--repair scripts/linkml-preflight.sh` and `--repair project.justfile` also replace a preflight or a `merged` recipe an earlier release wrote. `--repair generators.yaml` moves a `config.yaml` to `.linkml/generators.yaml`. `--repair justfile` makes an adopted sidecar's lint line name the schema file.
 - `--update` moves the template to the pin with `copier update`, on a committed, unchanged tree, and leaves the diff uncommitted for a person to read.
 - `--pointers-only` adds the root pointers again.
 

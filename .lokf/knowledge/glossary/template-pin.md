@@ -26,7 +26,7 @@ generated:
 status: draft
 verified:
   - by: process:ktl-librarian
-    at: "2026-12-30T00:07:15Z"
+    at: "2026-12-31T13:30:23Z"
 references:
   - https://w3id.org/lmodel/schema-sidecar/knowledge/services/linkml-scaffold
   - https://w3id.org/lmodel/schema-sidecar/knowledge/playbooks/contributing
